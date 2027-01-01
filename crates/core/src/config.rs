@@ -1,0 +1,77 @@
+//! The settings in `ac6-garageskips.ini`.
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Config {
+    /// Write a log next to the DLL. To become false by default with the first public release.
+    pub write_log: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self { write_log: true }
+    }
+}
+
+impl Config {
+    /// Parses INI text. Bad lines keep the default and are returned as warnings.
+    pub fn parse(text: &str) -> (Self, Vec<String>) {
+        let mut config = Self::default();
+        let mut warnings = Vec::new();
+        let mut section = String::new();
+        for (i, raw) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+            let line = raw.split([';', '#']).next().unwrap_or("").trim();
+            if line.is_empty() {
+                continue;
+            }
+            if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                section = name.trim().to_ascii_lowercase();
+                continue;
+            }
+            let result = match line.split_once('=') {
+                Some((key, value)) => config.set(&section, &key.trim().to_ascii_lowercase(), value.trim()),
+                None => Err("expected setting = value".to_owned()),
+            };
+            if let Err(e) = result {
+                warnings.push(format!("ini line {}: {e}", i + 1));
+            }
+        }
+        (config, warnings)
+    }
+
+    fn set(&mut self, section: &str, key: &str, value: &str) -> Result<(), String> {
+        match (section, key) {
+            ("log", "write_log") => self.write_log = boolean(value)?,
+            _ => return Err(format!("unknown setting [{section}] {key}")),
+        }
+        Ok(())
+    }
+}
+
+fn boolean(value: &str) -> Result<bool, String> {
+    match value.to_ascii_lowercase().as_str() {
+        "true" | "yes" | "on" | "1" => Ok(true),
+        "false" | "no" | "off" | "0" => Ok(false),
+        _ => Err(format!("\"{value}\" is not true or false")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shipped_ini_is_the_defaults() {
+        let (config, warnings) = Config::parse(include_str!("../../../dist/ac6-garageskips.ini"));
+        assert_eq!(warnings, Vec::<String>::new());
+        assert_eq!(config, Config::default());
+    }
+
+    #[test]
+    fn reads_values_and_reports_bad_lines() {
+        let (config, warnings) = Config::parse("\u{feff}[Log]\r\nWrite_Log = off ; comment\r\nnope\n[other]\na=1");
+        assert!(!config.write_log);
+        assert_eq!(warnings.len(), 2);
+        let (config, warnings) = Config::parse("[log]\nwrite_log = maybe");
+        assert_eq!((config, warnings.len()), (Config::default(), 1));
+    }
+}

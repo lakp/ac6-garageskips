@@ -1,0 +1,380 @@
+//! Stands in for the game: contains code that matches the DLL's patterns, loads the DLL, and then opens windows
+//! and runs commands for it to notice.
+
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("Windows only; run tools/smoke-test.sh");
+}
+
+#[cfg(windows)]
+fn main() {
+    host::main();
+}
+
+#[cfg(windows)]
+mod host {
+    use std::ffi::c_void;
+    use std::hint::black_box;
+    use std::ptr::{addr_of, null, null_mut};
+    use std::thread::sleep;
+    use std::time::Duration;
+
+    // Each function starts with the instruction bytes that one pattern looks for.
+    std::arch::global_asm!(
+        // extern "system" fn(step, status, clock): runs one frame of a window.
+        ".p2align 4",
+        ".globl run_window",
+        ".seh_proc run_window",
+        "run_window:",
+        "mov [rsp + 0x18], r8",
+        "push rbp",
+        ".seh_pushreg rbp",
+        "push rbx",
+        ".seh_pushreg rbx",
+        "push rsi",
+        ".seh_pushreg rsi",
+        "push rdi",
+        ".seh_pushreg rdi",
+        "push r12",
+        ".seh_pushreg r12",
+        "push r14",
+        ".seh_pushreg r14",
+        "push r15",
+        ".seh_pushreg r15",
+        ".byte 0x48, 0x8B, 0xEC", // mov rbp, rsp
+        "sub rsp, 0x50",
+        ".seh_stackalloc 0x50",
+        ".seh_endprologue",
+        "mov qword ptr [rbp - 0x30], -2",
+        ".byte 0x49, 0x8B, 0xF0, 0x4C, 0x8B, 0xE2, 0x48, 0x8B, 0xF9", // save the arguments
+        ".byte 0x48, 0x83, 0xB9, 0x30, 0x01, 0, 0, 0",                // cmp qword ptr [rcx + 0x130], 0
+        ".byte 0x0F, 0x85",                                           // jne 2f
+        ".long 2f - . - 4",
+        ".byte 0x48, 0x83, 0xB9, 0xA8, 0, 0, 0, 0", // cmp qword ptr [rcx + 0xa8], 0
+        "2:",
+        "call {on_run}",
+        "add rsp, 0x50",
+        "pop r15",
+        "pop r14",
+        "pop r12",
+        "pop rdi",
+        "pop rsi",
+        "pop rbx",
+        "pop rbp",
+        "ret",
+        ".seh_endproc",
+        // extern "system" fn(function, out): makes a step, and code that calls it like the game's.
+        ".p2align 4",
+        ".globl create_step",
+        ".seh_proc create_step",
+        "create_step:",
+        "sub rsp, 0x28",
+        ".seh_stackalloc 0x28",
+        ".seh_endprologue",
+        "call {on_create}",
+        "add rsp, 0x28",
+        "ret",
+        ".seh_endproc",
+        ".globl create_site",
+        "create_site:",
+        ".byte 0x48, 0x83, 0xC1, 0x10, 0x48, 0x8D, 0x54, 0x24, 0x60",
+        "call create_step",
+        ".byte 0x4C, 0x8B, 0xF0, 0x48, 0x8B, 0x7B, 0x50, 0x48, 0x3B, 0x38, 0xC3",
+        // extern "system" fn(item, announce): gives a part in the story. Only its start matters.
+        ".p2align 4",
+        ".globl give_fixed",
+        ".seh_proc give_fixed",
+        "give_fixed:",
+        ".byte 0x40, 0x55", // push rbp
+        ".seh_pushreg rbp",
+        "push rsi",
+        ".seh_pushreg rsi",
+        "push rdi",
+        ".seh_pushreg rdi",
+        "sub rsp, 0x30",
+        ".seh_stackalloc 0x30",
+        ".seh_endprologue",
+        "mov qword ptr [rsp + 0x20], -2",
+        "mov [rsp + 0x50], rbx",
+        ".byte 0x0F, 0xB6, 0xEA, 0x48, 0x8B, 0xF9, 0x32, 0xDB",
+        ".byte 0x48, 0x8B, 0x05",
+        ".long {data} - . - 4",
+        ".byte 0x48, 0x8B, 0x70, 0x40, 0x48, 0x85, 0xF6, 0x0F, 0x84, 0, 0, 0, 0",
+        "lea rax, [rsp + 0x60]",
+        "mov rbx, [rsp + 0x50]",
+        "add rsp, 0x30",
+        "pop rdi",
+        "pop rsi",
+        "pop rbp",
+        "ret",
+        ".seh_endproc",
+        // extern "system" fn(handler, command, context): runs a state machine's command.
+        ".p2align 4",
+        ".globl handle_command",
+        ".seh_proc handle_command",
+        "handle_command:",
+        "push rsi",
+        ".seh_pushreg rsi",
+        "push rbx",
+        ".seh_pushreg rbx",
+        "sub rsp, 0x38",
+        ".seh_stackalloc 0x38",
+        ".seh_endprologue",
+        "mov rbx, rdx",
+        ".byte 0x48, 0x8B, 0x02, 0x48, 0x8B, 0xCA, 0xFF, 0x50, 0x10", // the command's number
+        ".byte 0x48, 0x63, 0xF0, 0x81, 0xFE, 0x03, 0x01, 0x00, 0x00", // cmp esi, 0x103
+        "mov ecx, esi",
+        "call {on_command}",
+        "add rsp, 0x38",
+        "pop rbx",
+        "pop rsi",
+        "ret",
+        "call give_fixed",
+        ".seh_endproc",
+        // extern "system" fn(row): reads which scenes and movies a mission has.
+        ".p2align 4",
+        ".globl read_mission",
+        ".seh_proc read_mission",
+        "read_mission:",
+        ".seh_endprologue",
+        "movzx eax, byte ptr [rcx + 0x20]",
+        "movzx edx, byte ptr [rcx + 0x21]",
+        "add eax, edx",
+        "mov edx, [rcx + 0x124]",
+        "add eax, edx",
+        "mov edx, [rcx + 0x12c]",
+        "add eax, edx",
+        "ret",
+        ".seh_endproc",
+        on_run = sym on_run,
+        on_create = sym on_create,
+        on_command = sym on_command,
+        data = sym GAME_DATA,
+    );
+
+    unsafe extern "system" {
+        fn run_window(step: *const u64, status: *mut u64, clock: *const u64) -> *mut u64;
+        fn create_step(function: *const u64, out: *mut u64) -> *mut u64;
+        fn create_site();
+        fn handle_command(handler: *const Handler, command: *const Command, context: *const u8);
+        fn read_mission(row: *const u8) -> u32;
+        fn LoadLibraryA(name: *const u8) -> *mut c_void;
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn CreateWindowExA(
+            ex: u32,
+            class: *const u8,
+            name: *const u8,
+            style: u32,
+            x: i32,
+            y: i32,
+            w: i32,
+            h: i32,
+            parent: *mut c_void,
+            menu: *mut c_void,
+            instance: *mut c_void,
+            param: *mut c_void,
+        ) -> *mut c_void;
+    }
+
+    /// The DLL waits for one.
+    fn open_window() {
+        const VISIBLE_POPUP: u32 = 0x9000_0000;
+        let (class, name, none) = (c"STATIC".as_ptr().cast(), c"game".as_ptr().cast(), null_mut());
+        // SAFETY: both names are null-terminated.
+        let window = unsafe { CreateWindowExA(0, class, name, VISIBLE_POPUP, 0, 0, 200, 200, none, none, none, none) };
+        assert!(!window.is_null(), "no window; is a display available?");
+    }
+
+    static GAME_DATA: u64 = 0;
+    /// Each text is in the data as the game has it: two bytes for each character.
+    static REWARD: [u16; 13] = wide(b"02_GotReward\0");
+    static EQUIP: [u16; 9] = wide(b"02_Equip\0");
+
+    const fn wide<const N: usize>(text: &[u8; N]) -> [u16; N] {
+        let mut out = [0; N];
+        let mut i = 0;
+        while i < N {
+            out[i] = text[i] as u16;
+            i += 1;
+        }
+        out
+    }
+
+    /// Words of a step: when it closes, what it does, and so on. Runs until the second word is 0.
+    #[inline(never)]
+    extern "system" fn on_run(step: *mut u64, status: *mut u64) -> *mut u64 {
+        const RUNNING: u64 = 1;
+        const DONE: u64 = 2;
+        // SAFETY: only called with the steps below.
+        unsafe {
+            let left = step.add(1).read_volatile();
+            step.add(1).write_volatile(left.saturating_sub(1));
+            status.write(if left > 0 { RUNNING } else { DONE });
+        }
+        status
+    }
+
+    #[inline(never)]
+    extern "system" fn on_create(_: *const u64, out: *mut u64) -> *mut u64 {
+        // SAFETY: only called with the word below.
+        unsafe { out.write(77) };
+        out
+    }
+
+    static mut RAN: i32 = 0;
+
+    #[inline(never)]
+    extern "system" fn on_command(number: i32) {
+        // SAFETY: there is only one thread that runs commands.
+        unsafe { RAN = number };
+    }
+
+    extern "system" fn nothing() {}
+
+    /// Handles commands, through a table of functions like the game's.
+    #[repr(C)]
+    struct Handler(&'static HandlerTable);
+
+    #[repr(C)]
+    struct HandlerTable {
+        destroy: extern "system" fn(),
+        run: unsafe extern "system" fn(*const Handler, *const Command, *const u8),
+    }
+
+    static HANDLER: HandlerTable = HandlerTable {
+        destroy: nothing,
+        run: handle_command,
+    };
+
+    #[repr(C)]
+    struct Value {
+        number: i32,
+        unused: i32,
+        kind: i32,
+    }
+
+    #[repr(C)]
+    struct Command {
+        table: &'static CommandTable,
+        values: [Value; 3],
+    }
+
+    #[repr(C)]
+    struct CommandTable {
+        unused: [extern "system" fn(); 2],
+        number: extern "system" fn(&Command) -> i32,
+        count: extern "system" fn(&Command) -> i32,
+        value: extern "system" fn(&Command, u32) -> *const Value,
+    }
+
+    static COMMAND: CommandTable = CommandTable {
+        unused: [nothing; 2],
+        number: command_number,
+        count: command_count,
+        value: command_value,
+    };
+
+    extern "system" fn command_number(c: &Command) -> i32 {
+        c.values[0].number
+    }
+
+    extern "system" fn command_count(c: &Command) -> i32 {
+        c.values.len() as i32
+    }
+
+    extern "system" fn command_value(c: &Command, index: u32) -> *const Value {
+        &c.values[index as usize]
+    }
+
+    fn run_command(values: [i32; 3]) {
+        const INTEGER: i32 = 2;
+        let command = Command {
+            table: &COMMAND,
+            values: values.map(|number| Value {
+                number,
+                unused: 0,
+                kind: INTEGER,
+            }),
+        };
+        let handler = black_box(Handler(&HANDLER));
+        // SAFETY: volatile, because the DLL changes the table. Nobody else writes to `RAN`.
+        unsafe {
+            let run = addr_of!(handler.0.run).read_volatile();
+            run(&handler, &command, null());
+            assert_eq!(addr_of!(RAN).read_volatile(), values[0], "the command must still run");
+        }
+    }
+
+    /// Runs a window for three frames, and the one in which it closes.
+    fn show(name: &'static [u16]) {
+        let window = [0u64; 64];
+        let mut step = [0u64; 64];
+        step[1] = 3;
+        step[0x50 / 8] = window.as_ptr() as u64;
+        step[0x60 / 8] = name.as_ptr() as u64;
+        step[0x130 / 8] = window.as_ptr() as u64;
+        let mut status = 0;
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            // SAFETY: a step as `on_run` expects it.
+            let out = unsafe { run_window(step.as_mut_ptr(), &mut status, null()) };
+            assert_eq!(out, &raw mut status, "the result must be passed on");
+            seen.push(status);
+        }
+        assert_eq!(seen, [1, 1, 1, 2]);
+        sleep(Duration::from_millis(900)); // objects are saved after a moment
+    }
+
+    /// Does nothing if the DLL is not to record: with "off" and "both" as the argument.
+    fn wait_until_ready(mode: &str) {
+        let log = || std::fs::read_to_string("ac6-garageskips.log").unwrap_or_default();
+        if mode != "record" {
+            return sleep(Duration::from_secs(8));
+        }
+        for _ in 0..300 {
+            sleep(Duration::from_millis(100));
+            if log().contains("looking for these took") {
+                return;
+            }
+        }
+        panic!("the DLL did not start");
+    }
+
+    pub fn main() {
+        let mode = std::env::args().nth(1).expect("record, off or both");
+        black_box((create_site as *const (), addr_of!(EQUIP), addr_of!(REWARD)));
+        let row = [1u8; 0x160];
+        // SAFETY: as long as a row, and both names are null-terminated.
+        unsafe {
+            assert_ne!(read_mission(row.as_ptr()), 0);
+            if mode == "both" {
+                assert!(!LoadLibraryA(c"ac6_roguelike.dll".as_ptr().cast()).is_null());
+            }
+            let library = LoadLibraryA(c"ac6_garageskips.dll".as_ptr().cast());
+            assert!(!library.is_null(), "the DLL did not load");
+        }
+        open_window();
+        wait_until_ready(&mode);
+
+        show(black_box(&REWARD));
+        show(black_box(&EQUIP));
+        run_command([226, 2_101_030, 0]);
+        run_command([1, 91_000_000, 0]);
+        let mut out = 0;
+        let callable = [CALLABLE.as_ptr() as u64, 41, 7, 8, 9];
+        let mut function = [0u64; 8];
+        function[7] = callable.as_ptr() as u64;
+        // SAFETY: a stored function with the layout of the game's.
+        unsafe { assert_eq!(create_step(function.as_ptr(), &mut out), &raw mut out) };
+        assert_eq!(out, 77, "the step must be passed on");
+        sleep(Duration::from_millis(500));
+        println!("host finished: {mode}");
+        std::process::exit(0);
+    }
+
+    /// The functions of a stored function.
+    static CALLABLE: [extern "system" fn(); 4] = [nothing; 4];
+}

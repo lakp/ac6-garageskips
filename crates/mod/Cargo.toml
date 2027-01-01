@@ -1,0 +1,15 @@
+[package]
+name = "ac6-garageskips"
+description = "Hides the garage's interruptions in Armored Core 6, loaded by me3"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ac6_garageskips"
+crate-type = ["cdylib"]
+
+[target.'cfg(windows)'.dependencies]
+garageskips-core.workspace = true
+garageskips-game.workspace = true
+windows-sys.workspace = true

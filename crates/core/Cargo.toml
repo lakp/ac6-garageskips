@@ -1,0 +1,9 @@
+[package]
+name = "garageskips-core"
+description = "What can be built and tested without the game"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+memchr.workspace = true

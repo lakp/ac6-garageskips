@@ -1,0 +1,100 @@
+//! Observes the game's menu windows and popups. Every open one is a step that the game runs once per frame.
+
+use crate::hook;
+use crate::process::Process;
+use garageskips_core::memory::Memory;
+use garageskips_core::windows::{Change, Windows};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Mutex, OnceLock, PoisonError};
+
+/// `u64* (Step*, u64* status, Clock*)`: does one frame's work.
+type Run = unsafe extern "system" fn(u64, *mut u64, u64, u64) -> u64;
+
+/// In a step: the parent of its window, the name of the window's graphics, and the window while that is open.
+const PARENT: u64 = 0x50;
+const NAME: u64 = 0x60;
+const WINDOW: u64 = 0x130;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    Opened {
+        name: String,
+        step: u64,
+        window: u64,
+        parent: u64,
+    },
+    /// With the status that the step ended with.
+    Closed { step: u64, status: u64 },
+}
+
+struct Hook {
+    original: Run,
+    observer: Box<dyn Fn(Event) + Send + Sync>,
+}
+
+static HOOK: OnceLock<Hook> = OnceLock::new();
+static OPEN: Mutex<Windows> = Mutex::new(Windows::new());
+
+/// Calls `observer`, on the game's thread, for each window that opens or closes.
+///
+/// # Safety
+/// `address` must be that of the function that runs window steps.
+pub unsafe fn observe(address: u64, observer: impl Fn(Event) + Send + Sync + 'static) -> Result<(), String> {
+    let prepare = |original| {
+        // SAFETY: the original has this signature, with one parameter less.
+        let original = unsafe { std::mem::transmute::<*const (), Run>(original) };
+        let observer = Box::new(observer);
+        let _ = HOOK.set(Hook { original, observer });
+    };
+    // SAFETY: the caller vouches for the function.
+    unsafe { hook::install(address, replacement as *const (), prepare) }
+}
+
+unsafe extern "system" fn replacement(step: u64, status: *mut u64, clock: u64, a4: u64) -> u64 {
+    let Some(hook) = HOOK.get() else { return 0 };
+    // SAFETY: the game's own arguments.
+    let result = unsafe { (hook.original)(step, status, clock, a4) };
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let Some(status) = Process.u64(status as u64) else {
+            return;
+        };
+        // The step is not touched once it is done: it can be gone then.
+        let window = is_running(status).then(|| Process.ptr(step + WINDOW)).flatten();
+        // Released before the observer runs, which may take a while.
+        let change = OPEN
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .ran(step, window.is_some());
+        match (change, window) {
+            (Some(Change::Opened), Some(window)) => (hook.observer)(Event::Opened {
+                name: name(step),
+                step,
+                window,
+                parent: Process.u64(step + PARENT).unwrap_or_default(),
+            }),
+            (Some(Change::Closed), _) => (hook.observer)(Event::Closed { step, status }),
+            _ => {}
+        }
+    }));
+    result
+}
+
+/// A status is a state and a value. While a step is running these are 1 and 0.
+fn is_running(status: u64) -> bool {
+    matches!((status as u32, (status >> 32) as u32), (1, 0) | (0, 1))
+}
+
+/// Name of the file with the graphics of a step's window.
+fn name(step: u64) -> String {
+    const LONGEST: u64 = 64;
+    let Some(name) = Process.ptr(step + NAME) else {
+        return "?".into();
+    };
+    let characters = (0..LONGEST)
+        .map_while(|i| Process.bytes(name + 2 * i, 2))
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|c| *c != 0);
+    char::decode_utf16(characters)
+        .map(|c| c.ok().filter(char::is_ascii_graphic).unwrap_or('?'))
+        .collect()
+}

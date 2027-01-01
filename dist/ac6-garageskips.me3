@@ -1,0 +1,10 @@
+profileVersion = "v1"
+
+# Without this, the game undoes the mod's changes after a while.
+disable_arxan = true
+
+[[supports]]
+game = "armoredcore6"
+
+[[natives]]
+path = 'ac6_garageskips.dll'

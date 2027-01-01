@@ -1,0 +1,6 @@
+/target
+# Recordings hold the game's own code. They never belong in the repository.
+*.log
+*.code.txt
+*.machines.txt
+*.objects.txt
