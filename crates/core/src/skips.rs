@@ -26,6 +26,7 @@ pub enum Hidden {
     Blueprint,
     Emblem,
     OstChips,
+    LoghuntRank,
     DataLog,
 }
 
@@ -77,6 +78,7 @@ impl Skips {
                 2 => config.disable_blueprint_notifications.then_some(Hidden::Blueprint),
                 3 => config.disable_emblem_notifications.then_some(Hidden::Emblem),
                 4 => config.disable_ost_notifications.then_some(Hidden::OstChips),
+                5 => config.disable_loghunt_notifications.then_some(Hidden::LoghuntRank),
                 _ => None,
             },
             "02_ArchiveDialog" => config.disable_data_log_notifications.then_some(Hidden::DataLog),
@@ -128,19 +130,20 @@ mod tests {
                 reward: Some(kind),
                 ..popup("02_GotReward", None)
             };
-            (0..6)
+            (0..7)
                 .filter_map(|kind| hides(&skips, &reward(kind)))
                 .collect::<Vec<_>>()
         };
         assert_eq!(
             hidden(Config::default()),
-            [Hidden::Blueprint, Hidden::Emblem, Hidden::OstChips]
+            [Hidden::Blueprint, Hidden::Emblem, Hidden::OstChips, Hidden::LoghuntRank]
         );
         let parts = Config {
             disable_part_notifications: true,
             disable_blueprint_notifications: false,
             disable_emblem_notifications: false,
             disable_ost_notifications: false,
+            disable_loghunt_notifications: false,
             ..Config::default()
         };
         assert_eq!(hidden(parts), [Hidden::Part]);

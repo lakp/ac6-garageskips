@@ -353,6 +353,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |
 | `disable_blueprint_notifications` | The same with the kind 2 | Works in the game |
 | `disable_ost_notifications` | The same with the kind 4 | In 0.5, to be tested in the game |
+| `disable_loghunt_notifications` | The same with the kind 5 | In 0.5.1, to be tested in the game. That the kind is a Loghunt rank is a guess |
 | `disable_part_notifications` | The same with the kind 1. The part has to be added all the same | Hides them in the game |
 | `disable_data_log_notifications` | The step of [`02_ArchiveDialog`](#data-logs) ends before its window opens | Hides them in the game |
 

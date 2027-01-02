@@ -45,6 +45,7 @@ They are in `ac6-garageskips.ini`, next to the DLL, and count from the next star
 | `[rewards]` | `disable_emblem_notifications` | `true` | Hides the large popups for emblems. You get them all the same |
 | | `disable_blueprint_notifications` | `true` | The same for blueprints (AC data) |
 | | `disable_ost_notifications` | `true` | The same for OST chips |
+| | `disable_loghunt_notifications` | `true` | The same for new Loghunt ranks |
 | | `disable_part_notifications` | `false` | The same for parts |
 | | `disable_data_log_notifications` | `true` | Hides the popups for data logs that you find in missions |
 | `[log]` | `write_log` | `true` | Writes `ac6-garageskips.log` and records the game, for further development |

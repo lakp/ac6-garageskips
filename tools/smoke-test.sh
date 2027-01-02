@@ -86,6 +86,7 @@ STOPPED the movie of a hidden window
 HIDDEN 02_GotReward Blueprint
 HIDDEN 02_GotReward Emblem
 HIDDEN 02_GotReward OstChips
+HIDDEN 02_GotReward LoghuntRank
 HIDDEN 02_ArchiveDialog DataLog
 SCENE 200010 in mission None: Some(Arrival)
 SKIPPED scene 200010

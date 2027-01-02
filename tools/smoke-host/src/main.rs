@@ -559,7 +559,8 @@ mod host {
         show_kind(black_box(&REWARD), 0, 2, window, hides);
         show_kind(black_box(&REWARD), 0, 3, window, hides);
         show_kind(black_box(&REWARD), 0, 4, window, hides);
-        show_kind(black_box(&REWARD), 0, 5, window, false);
+        show_kind(black_box(&REWARD), 0, 5, window, hides);
+        show_kind(black_box(&REWARD), 0, 6, window, false);
         show(black_box(&DATA_LOG), 0, window, hides);
         // Nothing tells which mission it follows, so it could be an ending.
         show(black_box(&MOVIE), 2000, window, false);
