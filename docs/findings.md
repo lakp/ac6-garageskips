@@ -335,10 +335,15 @@ In sessions 15 and 16 the game held sound back in five of nine starts: missions 
 and three arena fights, where another scene had come just before. But one had in 2010 too. *Seen.* So both parts are needed, as far as can be told.
 
 **The scene that opens an arena fight starts its music.** With 0.5.13 and 0.5.14 the arena was silent, and had music with
-`disable_launch_scenes = false`, as the player reported. So the music most likely starts once the scene runs, and never if it ends before it
-appears, as it did since 0.5.2. Up to 0.5.1 the mod skipped it on the screen. In session 5 the game did not refuse that, and the scenes were over
-after 1.5 to 2 seconds. *Seen.* Since 0.5.15 the mod waits again until such a scene is on the screen, and asks the game to skip it, as the
-player's key does. *To be tested in the game:* that this is late enough for the music.
+`disable_launch_scenes = false`, as the player reported. So the music starts while the scene is on the screen, and never if it ends before it
+appears, as it did since 0.5.2. 0.5.15 waited until it appeared and asked the game to skip it, and the music played. *Reported, session 20.*
+
+But the game refused all three times, so the scenes played in full. *Seen.* They get ready for 0.7 to 0.8 seconds, as they do if they are ended before they
+appear, and then last only 0.53 to 0.57 seconds. So half a second is all that can be gained. Up to 0.5.1 they were most likely refused too: those
+versions logged a refusal only after 5 seconds.
+
+Since 0.5.16 the mod ends these scenes by force once they are on the screen. *To be tested in the game:* whether the music starts in time. If not,
+only 0.5.15's way is left, unless the music can be started otherwise.
 
 **Scenes of a return:** `returnCutsceneIdx` names them, but none was ever seen. In sessions 8 to 12 there were 95 scenes that belong to no
 mission in particular, and all of them were launches, arrivals or parts of arena fights. The player knows of none either. So no setting
@@ -353,7 +358,7 @@ game's own list tells where that is fine.
 |---|---|---|
 | 100000 | Leaving the garage. *Documented by momotori01* | Skips it |
 | 200000 to 200012 | The AC starts up for a sortie. *Documented by momotori01*, also for an AC test. All 49 in sessions 8 to 12 came at the start: 200000 and 200011 in missions, 200010 in arena fights and some missions and trainings, 200012 in training and in missions 3030 and 3430 | Skips them, by a setting of their own since 0.5.4 |
-| 210000 to 250020 | Shared by missions too. 230000, 240000 and 240500 start an arena fight, before 200010. 250020 came at the end of one, before the results. *Seen* | Skips them, those that start an arena fight only [once they appear](#real-time-scenes) |
+| 210000 to 250020 | Shared by missions too. 230000, 240000, 240400 and 240500 start an arena fight, before 200010. 250020 came at the end of one, before the results. *Seen* | Skips them, those that start an arena fight only [once they appear](#real-time-scenes) |
 | 500000, 500010 | `s00_50`. 500000 came in the middle of mission 4030. *Seen* | Skips them like those of the story |
 | From 3200010 | Scenes of the story: 10000020 opens Illegal Entry and 10000010 is in the middle of it. In mission 4030 these are 41100030, and 41100000 and 41100010. *Seen* | Skips them in missions of the story and until the garage opens after one, with all other numbers from 260000 on |
 | 30000000 | Opens Shut Down the Closure Satellites (6000). *Seen* | The same |
@@ -456,7 +461,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | Works in the game |
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
-| `disable_launch_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020. It asks the game to skip 230000 to 249999 once they are on the screen. Called `disable_launch_and_return_scenes` until 0.5.4 | Works in the game. The arena's music is to be tested |
+| `disable_launch_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020. It ends 230000 to 249999 only once they are on the screen. Called `disable_launch_and_return_scenes` until 0.5.4 | Works in the game. The arena's music is to be tested |
 | `disable_startup_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3, and called `disable_arrival_scenes` in 0.5.4 | Works in the game, also in mission 3430 since 0.5.3. The sound is on early since 0.5.8, which the player reported to work |
 | `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them. In missions with an ending they end in any case | Works in the game, also for endings |
 | `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped. So does that of the credits, `05_StaffRoll` | Works in the game, also for the credits |
@@ -498,13 +503,14 @@ Limits that the settings keep to:
 | 17 | This mod, 0.5.11, and ac6-roguelike 1.3.1 | The first ending: missions 5050, 5030 and 6010 won in the story, with the credits. ac6-roguelike began another playthrough. The player reported that the game goes on normally. No errors |
 | 18 | This mod, 0.5.12, and ac6-roguelike | One entry to the garage, which stayed black without its fade. The menu opened all the same |
 | 19 | This mod, 0.5.13, and ac6-roguelike 1.3.1 | Two endings, missions 6000 and 6010, without their credits. Missions 5050 and 5030, AC tests, and two arena fights, in which the player heard no music. The garage's picture was back. No errors |
+| 20 | This mod, 0.5.15, and ac6-roguelike | Three arena fights with music. The game refused to skip their openings, which are half a second long. No errors |
 
 Not recorded yet:
 
 - [ ] The scripts of the other missions
 - [ ] Whether a hidden data log is in the archive
 - [ ] The ending of Coral Release in the story
-- [ ] An arena fight with 0.5.15, and whether it has music
+- [ ] An arena fight with 0.5.16, and whether it has music
 
 ## Finding out more
 

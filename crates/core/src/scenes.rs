@@ -21,7 +21,7 @@ pub enum Kind {
     Launch,
     /// It starts up at the beginning of a sortie.
     Startup,
-    /// An arena fight opens. Its music starts with this, so it has to appear.
+    /// An arena fight opens. Its music starts with this, so it has to appear. The player may never skip it.
     Arena,
     /// Another one that belongs to no mission in particular.
     Shared,
@@ -83,11 +83,11 @@ impl Skip {
         let action = match self.0? {
             // The game cannot tell before that whether the player may skip it.
             Kind::Arena | Kind::Story | Kind::Finale if !scene.on_screen => return None,
-            Kind::Arena | Kind::Story => Action::Ask,
+            Kind::Story => Action::Ask,
             Kind::Startup => Action::End {
                 sound: !scene.on_screen,
             },
-            Kind::Launch | Kind::Shared | Kind::Finale => Action::End { sound: false },
+            Kind::Launch | Kind::Arena | Kind::Shared | Kind::Finale => Action::End { sound: false },
         };
         self.0 = None;
         (!scene.skipped).then_some(action)
@@ -220,20 +220,20 @@ mod tests {
 
     #[test]
     fn asks_once_the_game_can_tell() {
-        for kind in [Kind::Arena, Kind::Story] {
-            let mut skip = Skip::new(Some(kind));
-            assert_eq!(skip.next(&READY), None, "{kind:?}");
-            assert_eq!(skip.next(&SHOWN), Some(Action::Ask), "as soon as it appears");
-            assert_eq!(skip.next(&SHOWN), None, "the answer stays the same");
-        }
+        let mut skip = Skip::new(Some(Kind::Story));
+        assert_eq!(skip.next(&READY), None);
+        assert_eq!(skip.next(&SHOWN), Some(Action::Ask), "as soon as it appears");
+        assert_eq!(skip.next(&SHOWN), None, "the answer stays the same");
     }
 
     #[test]
-    fn ends_the_finale_without_asking() {
-        let mut skip = Skip::new(Some(Kind::Finale));
-        assert_eq!(skip.next(&READY), None, "like the rest of the story");
-        assert_eq!(skip.next(&SHOWN), Some(Action::End { sound: false }));
-        assert_eq!(skip.next(&SHOWN), None);
+    fn ends_some_once_they_appear_without_asking() {
+        for kind in [Kind::Arena, Kind::Finale] {
+            let mut skip = Skip::new(Some(kind));
+            assert_eq!(skip.next(&READY), None, "{kind:?}");
+            assert_eq!(skip.next(&SHOWN), Some(Action::End { sound: false }));
+            assert_eq!(skip.next(&SHOWN), None);
+        }
     }
 
     #[test]
