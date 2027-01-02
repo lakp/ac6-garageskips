@@ -283,6 +283,10 @@ number (-1 for whichever is playing), and whether to force it. It asks +0x11ecc4
 if it is forced, sets the flag 0x1000. It only does so while the scene is on the screen. **Its result is always false**, so only the flag tells
 whether it worked. *Read.*
 
+There is a second way: if +0x1150810 or +0x1150660 says yes, the game leaves the flag alone and calls +0x11ede60 with the scene instead. *Read.*
+What the two ask about is not known, and +0x11ede60 is not recorded. So a flag that is not set does not prove a refusal. Up to 0.5.16 the log called
+it one: "the game does not let scene ... be skipped".
+
 What follows is in the manager's work for each frame, +0x11f2e60. *Read:*
 
 1. While a scene is not on the screen, it covers the screen with a color. That is the fade number 3 of the object at +0x4e1bda8.
@@ -338,9 +342,10 @@ and three arena fights, where another scene had come just before. But one had in
 `disable_launch_scenes = false`, as the player reported. So the music starts while the scene is on the screen, and never if it ends before it
 appears, as it did since 0.5.2. 0.5.15 waited until it appeared and asked the game to skip it, and the music played. *Reported, session 20.*
 
-But the game refused all three times, so the scenes played in full. *Seen.* They get ready for 0.7 to 0.8 seconds, as they do if they are ended before they
-appear, and then last only 0.53 to 0.57 seconds. So half a second is all that can be gained. Up to 0.5.1 they were most likely refused too: those
-versions logged a refusal only after 5 seconds.
+The log of that session says three times that the game does not let the scene be skipped, but the player saw the scenes much shortened. So the
+game most likely skipped them in its [second way](#real-time-scenes), which sets no flag, and the mod took that for a refusal. The scenes got
+ready for 0.7 to 0.8 seconds, as they do if they are ended before they appear, and were over 0.53 to 0.57 seconds after the request. *Seen.* That
+is about the same for 230000 and 240400, so it may be the time the skip takes, such as a fade (a guess). How long they are in full is not recorded.
 
 Since 0.5.16 the mod ends these scenes by force once they are on the screen. *To be tested in the game:* whether the music starts in time. If not,
 only 0.5.15's way is left, unless the music can be started otherwise.
@@ -503,7 +508,7 @@ Limits that the settings keep to:
 | 17 | This mod, 0.5.11, and ac6-roguelike 1.3.1 | The first ending: missions 5050, 5030 and 6010 won in the story, with the credits. ac6-roguelike began another playthrough. The player reported that the game goes on normally. No errors |
 | 18 | This mod, 0.5.12, and ac6-roguelike | One entry to the garage, which stayed black without its fade. The menu opened all the same |
 | 19 | This mod, 0.5.13, and ac6-roguelike 1.3.1 | Two endings, missions 6000 and 6010, without their credits. Missions 5050 and 5030, AC tests, and two arena fights, in which the player heard no music. The garage's picture was back. No errors |
-| 20 | This mod, 0.5.15, and ac6-roguelike | Three arena fights with music. The game refused to skip their openings, which are half a second long. No errors |
+| 20 | This mod, 0.5.15, and ac6-roguelike | Three arena fights with music. Their openings were much shortened, as the player reported, though the log calls them refused. No errors |
 
 Not recorded yet:
 

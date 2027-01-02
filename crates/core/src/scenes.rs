@@ -21,7 +21,7 @@ pub enum Kind {
     Launch,
     /// It starts up at the beginning of a sortie.
     Startup,
-    /// An arena fight opens. Its music starts with this, so it has to appear. The player may never skip it.
+    /// An arena fight opens. Its music starts with this, so it has to appear.
     Arena,
     /// Another one that belongs to no mission in particular.
     Shared,

@@ -156,7 +156,8 @@ impl Player {
         true
     }
 
-    /// Asks the game to skip what is playing, and returns whether it will: only if the player may.
+    /// Asks the game to skip what is playing, which it does only if the player may. Returns whether it set the flag for that.
+    /// It has another way too, which cannot be told from a refusal here.
     ///
     /// # Safety
     /// Has to be called on the game's thread, while a scene is on the screen.

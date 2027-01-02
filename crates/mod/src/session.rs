@@ -113,7 +113,7 @@ impl Session {
         match (skipped, scene.on_screen) {
             (true, false) => log!("SKIPPED scene {number} before it appeared"),
             (true, true) => log!("SKIPPED scene {number}"),
-            (false, _) => log!("the game does not let scene {number} be skipped"),
+            (false, _) => log!("ASKED the game to skip scene {number}: it refused, or skips it without the flag"),
         }
         let needs_sound = skipped && action == Action::End { sound: true };
         if let Some(sound) = self.players.sound.filter(|_| needs_sound) {
