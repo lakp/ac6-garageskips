@@ -4,34 +4,45 @@ use crate::log;
 use crate::voices;
 use garageskips_core::config::Config;
 use garageskips_core::memory::Memory;
+use garageskips_core::movies::Stop;
 use garageskips_core::progress::Progress;
-use garageskips_core::scenes::{self, Skip};
+use garageskips_core::scenes::{self, Kind, Skip};
 use garageskips_core::skips::{Hidden, Opening, Skips};
 use garageskips_core::watch::{Muter, Verdict};
 use garageskips_game::locate;
+use garageskips_game::movies;
 use garageskips_game::process::Process;
-use garageskips_game::scenes::Player;
+use garageskips_game::scenes as real_time;
 use garageskips_game::windows::{Event, Handler};
 use std::time::Instant;
 
-/// How often to look for a scene, in milliseconds.
-const PAUSE: u64 = 50;
+/// How often to look for scenes and movies, in milliseconds.
+const PAUSE: u64 = 10;
 /// How often to log that the same thing was hidden.
 const LOGGED: u32 = 20;
 
 /// Gets each window that opens or closes.
 pub type Record = Box<dyn FnMut(&Event) + Send>;
 
+/// What plays scenes and movies in the game, as far as it was found.
+pub struct Players {
+    pub scenes: Option<real_time::Player>,
+    pub movies: Option<movies::Player>,
+}
+
 pub struct Session {
     start: Instant,
+    config: Config,
     progress: Progress,
     skips: Skips,
     hidden: Muter<Hidden>,
-    /// If scenes are to be skipped.
-    player: Option<Player>,
-    /// When a scene was last looked for, and the one that is playing.
+    players: Players,
+    /// When scenes and movies were last looked for.
     looked: u64,
+    /// The scene that is playing.
     scene: Option<Skip>,
+    /// The movie of a window that was hidden, until it has stopped.
+    movie: Option<Stop>,
     record: Option<Record>,
 }
 
@@ -42,15 +53,17 @@ fn mission() -> Option<i32> {
 }
 
 impl Session {
-    pub fn new(config: &Config, player: Option<Player>, record: Option<Record>) -> Self {
+    pub fn new(config: &Config, players: Players, record: Option<Record>) -> Self {
         Self {
             start: Instant::now(),
+            config: config.clone(),
             progress: Progress::default(),
             skips: Skips::new(config.clone()),
             hidden: Muter::new(LOGGED),
-            player,
+            players,
             looked: 0,
             scene: None,
+            movie: None,
             record,
         }
     }
@@ -60,35 +73,52 @@ impl Session {
         self.start.elapsed().as_millis() as u64
     }
 
-    /// Skips the scene that is playing, if it is one to skip, the way the player's key does.
-    fn skip_scene(&mut self) {
-        let now = self.now();
-        let Some(player) = self.player.as_ref().filter(|_| now >= self.looked + PAUSE) else {
-            return;
+    /// Skips the scene that is playing, if it is one to skip.
+    fn skip_scene(&mut self, now: u64) {
+        let Some(player) = &self.players.scenes else { return };
+        let scene = player.scene();
+        let playing = match self.scene.take() {
+            Some(before) if scene.is_none_or(|scene| scene.number != before.number) => {
+                log!("SCENE {} is over", before.number);
+                None
+            }
+            before => before,
         };
-        self.looked = now;
-        let Some(scene) = player.scene() else {
-            self.scene = None;
-            return;
-        };
-        let progress = &mut self.progress;
-        let playing = self.scene.take().filter(|s| s.number == scene.number);
+        let Some(scene) = scene else { return };
+        let (progress, config) = (&mut self.progress, &self.config);
         let skip = self.scene.insert(playing.unwrap_or_else(|| {
             let mission = mission();
             progress.see(mission);
-            let kind = scenes::kind(scene.number, progress, now);
+            let kind = scenes::kind(scene.number, progress);
             log!("SCENE {} in mission {mission:?}: {kind:?}", scene.number);
-            Skip::new(scene.number, kind.is_some())
+            Skip::new(scene.number, kind.filter(|kind| kind.is_wanted(config)))
         }));
-        if !skip.is_due(&scene, now) {
+        // Nobody sees it yet while the game is loading, and a scene that ends then may be too early for the game.
+        if progress.is_loading() || !skip.is_due(&scene, now) {
             return;
         }
-        // SAFETY: on the game's thread, and the scene is playing.
-        if unsafe { player.skip() } {
+        let force = skip.kind.is_some_and(Kind::is_forced);
+        // SAFETY: on the game's thread, and the scene is on the screen.
+        if unsafe { player.skip(force) } {
             log!("SKIPPED scene {}", scene.number);
             skip.agreed();
         } else if skip.is_over() {
             log!("the game does not let scene {} be skipped", scene.number);
+        }
+    }
+
+    /// Stops the movie whose window was hidden.
+    fn stop_movie(&mut self, now: u64) {
+        let Some((stop, player)) = self.movie.as_mut().zip(self.players.movies.as_ref()) else {
+            return;
+        };
+        let playing = player.is_playing();
+        if stop.is_due(playing, now) {
+            log!("STOPPED the movie of a hidden window");
+            // SAFETY: on the game's thread.
+            unsafe { player.stop() };
+        } else if stop.is_over(playing, now) {
+            self.movie = None;
         }
     }
 }
@@ -96,13 +126,25 @@ impl Session {
 impl Handler for Session {
     fn frame(&mut self) {
         voices::apply();
-        self.skip_scene();
+        let now = self.now();
+        if now >= self.looked + PAUSE {
+            self.looked = now;
+            self.skip_scene(now);
+            self.stop_movie(now);
+        }
     }
 
     fn refuses(&mut self, opening: &Opening<'_>) -> bool {
         let Some(hidden) = self.skips.hides(opening, &self.progress) else {
             return false;
         };
+        if matches!(hidden, Hidden::Movie(_) | Hidden::Briefing) {
+            // Without this the movie would play later, in the garage or in the mission.
+            if self.players.movies.is_none() {
+                return false;
+            }
+            self.movie = Some(Stop::new(self.now()));
+        }
         if self.hidden.check(hidden) != Verdict::Skip {
             log!("HIDDEN {} {hidden:?}", opening.name);
         }
@@ -119,8 +161,12 @@ impl Handler for Session {
                 self.progress.see(mission);
                 self.progress.opened(name, *step);
                 self.skips.opened(name, *window);
+                if name.starts_with("01_Movie") {
+                    // This one is to be seen.
+                    self.movie = None;
+                }
             }
-            Event::Closed { step, .. } => self.progress.closed(*step, self.now()),
+            Event::Closed { step, .. } => self.progress.closed(*step),
         }
         if let Some(record) = &mut self.record {
             record(event);

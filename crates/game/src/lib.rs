@@ -5,6 +5,7 @@ pub mod app;
 pub mod hook;
 pub mod locate;
 pub mod module;
+pub mod movies;
 pub mod process;
 pub mod scenes;
 pub mod windows;

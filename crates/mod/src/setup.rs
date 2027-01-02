@@ -3,15 +3,16 @@
 use crate::log;
 #[cfg(feature = "recorder")]
 use crate::recorder::{self, Recorder};
-use crate::session::{Record, Session};
+use crate::session::{Players, Record, Session};
 use crate::voices;
 use garageskips_core::config::Config;
 use garageskips_core::memory::Memory;
 use garageskips_game::hook;
 use garageskips_game::locate::{self, Places, Site};
 use garageskips_game::module::GameModule;
+use garageskips_game::movies::{self, MOVIE_PLAYER, STOP_MOVIE};
 use garageskips_game::process::Process;
-use garageskips_game::scenes::{self, Player, SCENE_PLAYER, SKIP_SCENE};
+use garageskips_game::scenes::{self, FADES, Parts, SCENE_PLAYER, SET_FADE, SKIP_SCENE};
 use garageskips_game::windows::{self, RUN_WINDOW};
 use std::time::{Duration, Instant};
 
@@ -31,10 +32,11 @@ pub fn run(module: &GameModule, config: &Config, shared: bool) {
     let record = recorder.map(Recorder::start);
     #[cfg(not(feature = "recorder"))]
     let record = None;
-    let player = find(module, &places, SCENE_PLAYER).zip(find(module, &places, SKIP_SCENE));
-    // SAFETY: the pattern identified exactly one place, which calls the function.
-    let player = player.map(|(slot, skip)| unsafe { Player::new(module, slot, skip) });
-    install(config, run_window, player, record);
+    let players = Players {
+        scenes: scene_player(module, &places),
+        movies: movie_player(module, &places),
+    };
+    install(config, run_window, players, record);
     log!("--- ready");
     loop {
         for address in hook::repair() {
@@ -53,7 +55,8 @@ fn scan(module: &GameModule, early: bool) -> Places {
     const RETRY: Duration = Duration::from_millis(250);
     const TRIES: u32 = 12;
     let sites: &[&[Site]] = &[
-        &[windows::SITE, scenes::SITE],
+        &[windows::SITE, movies::SITE],
+        &scenes::SITES,
         #[cfg(feature = "recorder")]
         &recorder::SITES,
     ];
@@ -81,6 +84,26 @@ pub fn find(module: &GameModule, places: &Places, name: &str) -> Option<u64> {
             None
         }
     }
+}
+
+fn scene_player(module: &GameModule, places: &Places) -> Option<scenes::Player> {
+    // Each is looked for, so that the log has all that are missing.
+    let [player, skip, fades, set_fade] =
+        [SCENE_PLAYER, SKIP_SCENE, FADES, SET_FADE].map(|name| find(module, places, name));
+    let parts = Parts {
+        player: player?,
+        skip: skip?,
+        fades: fades?,
+        set_fade: set_fade?,
+    };
+    // SAFETY: each pattern identified exactly one place.
+    Some(unsafe { scenes::Player::new(module, parts) })
+}
+
+fn movie_player(module: &GameModule, places: &Places) -> Option<movies::Player> {
+    let [slot, stop] = [MOVIE_PLAYER, STOP_MOVIE].map(|name| find(module, places, name));
+    // SAFETY: the pattern identified exactly one place, which calls the function.
+    Some(unsafe { movies::Player::new(slot?, stop?) })
 }
 
 /// Logs whether a function of the game was replaced, and returns it.
@@ -113,12 +136,16 @@ fn wait_for_roguelike(window: Option<(u64, u64)>) {
 }
 
 /// Has the settings applied from now on. All of them depend on the function that runs windows.
-fn install(config: &Config, run_window: Option<u64>, player: Option<Player>, record: Option<Record>) {
-    let player = player.filter(|_| config.disable_launch_and_return_scenes);
-    if config.disable_launch_and_return_scenes && player.is_none() {
-        log!("ERROR: launch and return scenes cannot be skipped");
+fn install(config: &Config, run_window: Option<u64>, players: Players, record: Option<Record>) {
+    let scenes = config.disable_launch_and_return_scenes || config.disable_mission_scenes;
+    if scenes && players.scenes.is_none() {
+        log!("ERROR: launch, return and mission scenes cannot be skipped");
     }
-    let session = Box::new(Session::new(config, player, record));
+    let movies = config.disable_mission_briefings || config.disable_story_movies;
+    if movies && players.movies.is_none() {
+        log!("ERROR: briefings and movies cannot be skipped");
+    }
+    let session = Box::new(Session::new(config, players, record));
     // SAFETY: the pattern identified exactly one place, inside the game's code.
     let installed = run_window.is_some_and(|run| report("windows", unsafe { windows::handle(run, session) }));
     if !installed {

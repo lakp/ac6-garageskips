@@ -144,15 +144,66 @@ mod host {
         "skip_site:",
         ".byte 0x48, 0x8D, 0x54, 0x24, 0x50, 0x48, 0x8B, 0x0D",
         ".long {scenes} - . - 4",
-        "call {on_skip}",
+        "call skip_scene",
         ".byte 0x45, 0x33, 0xC0, 0x41, 0x8D, 0x50, 0x02, 0x48, 0x8D, 0x4C, 0x24, 0x50",
         "call create_step",
+        "ret",
+        // extern "system" fn(manager, number, force): what that leads to.
+        ".p2align 4",
+        ".globl skip_scene",
+        ".seh_proc skip_scene",
+        "skip_scene:",
+        ".byte 0x40, 0x57", // push rdi
+        ".seh_pushreg rdi",
+        "sub rsp, 0x30",
+        ".seh_stackalloc 0x30",
+        ".seh_endprologue",
+        "mov qword ptr [rsp + 0x20], -2",
+        "mov [rsp + 0x48], rbx",
+        "mov [rsp + 0x50], rsi",
+        ".byte 0x41, 0x0F, 0xB6, 0xD8, 0x48, 0x8B, 0xF9",       // movzx ebx, r8b; mov rdi, rcx
+        ".byte 0x48, 0x83, 0xB9, 0xB8, 0, 0, 0, 0, 0x74, 0x40", // is there a scene?
+        ".byte 0x48, 0x8B, 0x81, 0xB0, 0, 0, 0, 0x48, 0x8B, 0x00, 0x48, 0x8B, 0x70, 0x10",
+        ".byte 0x48, 0x85, 0xF6, 0x74, 0x2D",
+        ".byte 0x48, 0x8D, 0x44, 0x24, 0x40, 0x48, 0x89, 0x44, 0x24, 0x58, 0x8B, 0x02, 0x89, 0x44, 0x24, 0x40",
+        ".byte 0x48, 0x8D, 0x54, 0x24, 0x40, 0x48, 0x8B, 0xCE",
+        "call {on_may_skip}",
+        ".byte 0x84, 0xC0, 0x75, 0x04, 0x84, 0xDB, 0x74, 0x07", // if it may not, and that is not forced
+        "or dword ptr [rdi + 0x150], 0x1000",
+        "xor eax, eax",
+        "mov rbx, [rsp + 0x48]",
+        "mov rsi, [rsp + 0x50]",
+        "add rsp, 0x30",
+        "pop rdi",
+        "ret",
+        ".seh_endproc",
+        // Where the game clears the fade of a scene, and where it stops a movie. Nothing runs these.
+        ".p2align 4",
+        ".globl fade_site",
+        "fade_site:",
+        ".byte 0x48, 0x8B, 0x0D",
+        ".long {fades} - . - 4",
+        ".byte 0x4C, 0x8D, 0x44, 0x24, 0x58, 0xBA, 3, 0, 0, 0",
+        "call {on_fade}",
+        ".byte 0xF7, 0x87, 0x50, 0x01, 0, 0, 0, 0x02, 0, 0",
+        "ret",
+        ".globl movie_site",
+        "movie_site:",
+        ".byte 0x48, 0x8B, 0x0D",
+        ".long {movies} - . - 4",
+        ".byte 0x33, 0xD2",
+        "call {on_stop}",
+        ".byte 0x90, 0x48, 0x8B, 0xB7, 0xD0, 0, 0, 0, 0x48, 0x85, 0xF6",
         "ret",
         on_run = sym on_run,
         on_create = sym on_create,
         on_command = sym on_command,
-        on_skip = sym on_skip,
+        on_may_skip = sym on_may_skip,
+        on_fade = sym on_fade,
+        on_stop = sym on_stop,
         scenes = sym SCENES,
+        fades = sym FADES,
+        movies = sym MOVIES,
         data = sym GAME_DATA,
     );
 
@@ -161,6 +212,8 @@ mod host {
         fn create_step(function: *const u64, out: *mut u64) -> *mut u64;
         fn create_site();
         fn skip_site();
+        fn fade_site();
+        fn movie_site();
         fn handle_command(handler: *const Handler, command: *const Command, context: *const u8);
         fn LoadLibraryA(name: *const u8) -> *mut c_void;
     }
@@ -327,23 +380,62 @@ mod host {
     const FLAGS: usize = 0x150 / 8;
     const SKIPPED: u64 = 0x1000;
 
-    extern "system" fn on_skip(player: *const u64, number: *const i32) -> bool {
-        // SAFETY: only called with the player below.
+    /// In a scene: whether the player may not skip it.
+    const FIXED: usize = 0x130 / 8;
+
+    extern "system" fn on_may_skip(scene: *const u64, number: *const i32) -> bool {
+        // SAFETY: only called with the scene below.
         unsafe {
             assert_eq!(*number, -1);
-            let flags = (*player.add(1) as *mut u64).add(FLAGS);
-            flags.write_volatile(flags.read_volatile() | SKIPPED);
+            scene.add(FIXED).read_volatile() == 0
         }
+    }
+
+    /// The pointer to the fades, and how dark the one for scenes is.
+    static mut FADES: u64 = 0;
+    static mut FADE: f32 = 0.0;
+
+    extern "system" fn on_fade(_: *const u64, which: i32, color: *const [f32; 4]) {
+        assert_eq!(which, 3, "the fade for scenes");
+        // SAFETY: only called on the thread that runs windows.
+        unsafe { FADE = (*color)[3] };
+    }
+
+    /// The pointer to the player for movies, which has the main movie at +0xf0.
+    static mut MOVIES: u64 = 0;
+    static mut MOVIE_PLAYER: [u64; 64] = [0; 64];
+    const MAIN_MOVIE: usize = 0xF0 / 8;
+
+    extern "system" fn on_stop(player: *mut u64, which: i32) -> bool {
+        assert_eq!(which, 0, "the main movie");
+        // SAFETY: only called with the player above.
+        unsafe { player.add(MAIN_MOVIE).write_volatile(0) };
         true
     }
 
-    /// Plays a scene for a second and a half, while a window is open, and returns whether it was skipped.
-    fn play(number: u64) -> bool {
+    fn start_movie() {
+        // SAFETY: there is only one thread that touches it.
+        unsafe {
+            let player = addr_of_mut!(MOVIE_PLAYER).cast::<u64>();
+            player.add(MAIN_MOVIE).write_volatile(addr_of!(WINDOW) as u64);
+            addr_of_mut!(MOVIES).write_volatile(player as u64);
+        }
+    }
+
+    fn is_movie_playing() -> bool {
+        // SAFETY: as above.
+        unsafe { addr_of!(MOVIE_PLAYER).cast::<u64>().add(MAIN_MOVIE).read_volatile() != 0 }
+    }
+
+    /// Plays a scene for a second and a half, while a window is open, and returns whether it was skipped. The player may
+    /// not skip one that is `fixed`.
+    fn play(number: u64, fixed: bool) -> bool {
         const ON_SCREEN: u64 = 3;
         let class = addr_of!(COMMAND) as u64;
         let mut scene = [0u64; 64];
         scene[0] = class;
         scene[0xB8 / 8] = number;
+        scene[FIXED] = fixed.into();
         let node = [0, 0, scene.as_ptr() as u64];
         let head = [node.as_ptr() as u64];
         let mut manager = [0u64; 64];
@@ -358,6 +450,8 @@ mod host {
         let (mut status, clock) = (0, [0u64; 8]);
         // SAFETY: the DLL reads these on this thread, inside `run_window`, and they live until the pointer is gone.
         unsafe {
+            addr_of_mut!(FADE).write_volatile(0.0);
+            addr_of_mut!(FADES).write_volatile(addr_of!(WINDOW) as u64);
             addr_of_mut!(SCENES).write_volatile(black_box(&player).as_ptr() as u64);
             for _ in 0..75 {
                 run_window(step.as_mut_ptr(), &mut status, clock.as_ptr());
@@ -365,7 +459,10 @@ mod host {
             }
             addr_of_mut!(SCENES).write_volatile(0);
             black_box((&scene, &node, &head));
-            addr_of!(manager[FLAGS]).read_volatile() & SKIPPED != 0
+            let skipped = addr_of!(manager[FLAGS]).read_volatile() & SKIPPED != 0;
+            let dark = addr_of!(FADE).read_volatile() == 1.0;
+            assert_eq!(skipped, dark, "a skip needs a black screen to be over at once");
+            skipped
         }
     }
 
@@ -392,6 +489,7 @@ mod host {
             let out = unsafe { run_window(step.as_mut_ptr(), &mut status, clock.as_ptr()) };
             assert_eq!(out, &raw mut status, "the result must be passed on");
             seen.push(status);
+            sleep(Duration::from_millis(20)); // the time of a frame
         }
         // SAFETY: volatile, because the game's function writes to it.
         let window = unsafe { addr_of!(step[0x130 / 8]).read_volatile() };
@@ -425,6 +523,8 @@ mod host {
         black_box((
             create_site as *const (),
             skip_site as *const (),
+            fade_site as *const (),
+            movie_site as *const (),
             addr_of!(EQUIP),
             addr_of!(REWARD),
         ));
@@ -447,18 +547,32 @@ mod host {
         show(black_box(&MODAL), 2_001_100, window, hides);
         show(black_box(&TOAST), 1_500_001, window, hides);
         show(black_box(&LIST), 0, window, false);
+        start_movie();
         show(black_box(&BRIEFING), 0, window + 0x10, hides);
+        show(black_box(&EQUIP), 0, window, false);
+        assert_eq!(is_movie_playing(), !hides, "the movie of a hidden window has to stop");
+        start_movie();
         show(black_box(&BRIEFING), 0, window + 0x20, false);
+        assert!(is_movie_playing(), "this one is to be seen");
         show(black_box(&EQUIP), 0, window, false);
         show_kind(black_box(&REWARD), 0, 1, window, false);
         show_kind(black_box(&REWARD), 0, 2, window, hides);
         show_kind(black_box(&REWARD), 0, 3, window, hides);
+        show_kind(black_box(&REWARD), 0, 4, window, hides);
+        show_kind(black_box(&REWARD), 0, 5, window, false);
         show(black_box(&DATA_LOG), 0, window, hides);
         // Nothing tells which mission it follows, so it could be an ending.
         show(black_box(&MOVIE), 2000, window, false);
-        assert_eq!(play(200_010), hides, "the arrival in a mission");
-        assert!(!play(210_001), "it could be an ending, as the mission cannot be told");
-        assert!(!play(10_000_010), "a story scene, and the mission cannot be told");
+        assert_eq!(play(200_010, false), hides, "the arrival in a mission");
+        assert_eq!(play(200_012, true), hides, "one that the player may not skip");
+        assert!(
+            !play(210_001, false),
+            "it could be an ending, as the mission cannot be told"
+        );
+        assert!(
+            !play(10_000_010, false),
+            "a story scene, and the mission cannot be told"
+        );
         run_command([226, 2_101_030, 0]);
         run_command([1, 91_000_000, 0]);
         let mut out = 0;

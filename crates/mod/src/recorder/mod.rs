@@ -22,7 +22,19 @@ use std::time::Duration;
 
 /// Functions of 1.09.1 to save, and how many levels of calls to follow. The results screen has two that show
 /// rewards, one after the other, and the second may be the one for emblems and blueprints.
-const KNOWN: [(u64, u32); 4] = [(0xE9_D220, 2), (0xE9_8450, 4), (0xE9_D2B0, 2), (0xE9_8490, 4)];
+/// The others are about scenes: whether one may be skipped, what follows a skip, and how one is made.
+const KNOWN: [(u64, u32); 10] = [
+    (0xE9_D220, 2),
+    (0xE9_8450, 4),
+    (0xE9_D2B0, 2),
+    (0xE9_8490, 4),
+    (0x11E_CC40, 1),
+    (0x11E_DE60, 2),
+    (0x11E_BD00, 2),
+    (0x11E_D180, 2),
+    (0x11F_0F90, 2),
+    (0x11F_3BC0, 2),
+];
 
 /// What only the recorder looks for.
 pub const SITES: [Site; 2] = [menu::SITE, commands::SITE];

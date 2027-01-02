@@ -66,6 +66,8 @@ expect() {
 installed='RunWindow: +
 ScenePlayer: +
 SkipScene: +
+SetFade: +
+StopMovie: +
 windows: followed
 --- ready'
 hooked="$installed"'
@@ -80,11 +82,15 @@ hidden='HIDDEN 02_Tutorial_Modal UnlockMessage(2103000)
 HIDDEN 02_Tutorial_Modal Tutorial(2001100)
 HIDDEN 02_Tutorial_Toast Tutorial(1500001)
 HIDDEN 01_MovieForBriefing Briefing
+STOPPED the movie of a hidden window
 HIDDEN 02_GotReward Blueprint
 HIDDEN 02_GotReward Emblem
+HIDDEN 02_GotReward OstChips
 HIDDEN 02_ArchiveDialog DataLog
 SCENE 200010 in mission None: Some(Arrival)
 SKIPPED scene 200010
+SCENE 200010 is over
+SKIPPED scene 200012
 SCENE 210001 in mission None: None
 SCENE 10000010 in mission None: None'
 expect "$dir/record/ac6-garageskips.log" <<WANT
@@ -105,7 +111,7 @@ WANT
 if compgen -G "$dir/release/*.txt" > /dev/null || grep -qE 'WINDOW|COMMAND' "$dir/release/ac6-garageskips.log"; then
     fail "WRONG: the build for players records the game"
 fi
-if grep -qE 'HIDDEN|SKIPPED' "$dir/none/ac6-garageskips.log"; then fail "WRONG: hides windows, although it is turned off"; fi
+if grep -qE 'HIDDEN|SKIPPED|STOPPED' "$dir/none/ac6-garageskips.log"; then fail "WRONG: hides windows, although it is turned off"; fi
 [ -s "$dir/record/ac6-garageskips.code.txt" ] || fail "MISSING: saved code"
 [ -s "$dir/record/ac6-garageskips.objects.txt" ] || fail "MISSING: saved objects"
 if compgen -G "$dir/off/*.log" > /dev/null; then fail "WRONG: a log, although it is turned off"; fi

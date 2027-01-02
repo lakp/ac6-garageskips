@@ -1,4 +1,4 @@
-//! Follows which mission the player is in, and how far into it, by the windows that open and close.
+//! Follows which mission the player is in, and whether the game is loading, by the windows that open and close.
 
 /// Windows that show that a map is being loaded.
 const LOADING: [&str; 4] = [
@@ -9,10 +9,6 @@ const LOADING: [&str; 4] = [
 ];
 /// Windows that mean no mission is going on, and none has just ended.
 const ELSEWHERE: [&str; 3] = ["01_GarageTerminal", "01_GarageTopMenu", "05_000_Title"];
-/// The mission is over, but what follows still belongs to it.
-const RESULTS: &str = "02_MissionResult";
-/// What comes within this time after loading, in milliseconds, is there before the player can do anything.
-const SOON: u64 = 10_000;
 
 /// The mission that is going on, or has just ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -29,12 +25,8 @@ enum Mission {
 #[derive(Debug, Default)]
 pub struct Progress {
     mission: Mission,
-    /// How many maps were loaded since the garage or the results of a mission.
-    loaded: u32,
     /// The step of the window that is open while loading.
     loading: Option<u64>,
-    /// When it closed.
-    done: Option<u64>,
 }
 
 impl Progress {
@@ -53,25 +45,22 @@ impl Progress {
         if ELSEWHERE.contains(&name) {
             *self = Self {
                 mission: Mission::None,
-                ..Self::default()
-            };
-        } else if name == RESULTS {
-            *self = Self {
-                mission: self.mission,
-                ..Self::default()
+                loading: None,
             };
         } else if LOADING.contains(&name) {
-            self.loaded += 1;
             self.loading = Some(step);
         }
     }
 
-    /// Has to be called for each window that has closed, with the time in milliseconds.
-    pub fn closed(&mut self, step: u64, now: u64) {
+    /// Has to be called for each window that has closed.
+    pub fn closed(&mut self, step: u64) {
         if self.loading == Some(step) {
             self.loading = None;
-            self.done = Some(now);
         }
+    }
+
+    pub fn is_loading(&self) -> bool {
+        self.loading.is_some()
     }
 
     /// The mission of the story that is going on or has just ended, unless an ending may follow it.
@@ -87,12 +76,6 @@ impl Progress {
     pub fn may_end(&self) -> bool {
         matches!(self.mission, Mission::Unknown | Mission::Story(6000..7000))
     }
-
-    /// Whether the first map of a mission is being loaded, or was a moment ago.
-    pub fn is_starting(&self, now: u64) -> bool {
-        let soon = self.done.is_some_and(|done| now.saturating_sub(done) < SOON);
-        self.loaded == 1 && (self.loading.is_some() || soon)
-    }
 }
 
 #[cfg(test)]
@@ -107,14 +90,14 @@ mod tests {
         p.opened("01_GarageTerminal", 1);
         assert_eq!((p.story(), p.may_end()), (None, false), "in the garage");
         p.see(Some(2010));
-        p.opened(RESULTS, 1);
+        p.opened("02_MissionResult", 1);
         for forgotten in [-1, 9001] {
             p.see(Some(forgotten));
             assert_eq!((p.story(), p.may_end()), (Some(2010), false), "{forgotten}");
         }
         for row in [6000, 6010, 6020] {
             p.see(Some(row));
-            p.opened(RESULTS, 1);
+            p.opened("02_MissionResult", 1);
             p.see(Some(-1));
             assert_eq!((p.story(), p.may_end()), (None, true), "{row}");
         }
@@ -126,20 +109,18 @@ mod tests {
     }
 
     #[test]
-    fn starts_only_with_the_first_map() {
+    fn knows_when_the_game_is_loading() {
         let mut p = Progress::default();
-        assert!(!p.is_starting(0));
+        assert!(!p.is_loading());
         p.opened("02_904_NowLoading3", 7);
-        assert!(p.is_starting(50), "still loading");
-        p.closed(8, 60);
-        p.closed(7, 100);
-        assert!(p.is_starting(1_100));
-        assert!(!p.is_starting(60_000), "in the middle of the mission");
-        p.opened("02_904_NowLoading3", 7);
-        p.closed(7, 70_000);
-        assert!(!p.is_starting(70_100), "the next part of the mission");
-        p.opened(RESULTS, 9);
-        p.opened("02_NowLoading_Sortie", 7);
-        assert!(p.is_starting(80_000), "the next mission");
+        p.closed(8);
+        assert!(p.is_loading(), "another window closed");
+        p.opened("01_000_FE", 9);
+        assert!(p.is_loading());
+        p.closed(7);
+        assert!(!p.is_loading());
+        p.opened("02_903_NowLoading2", 7);
+        p.opened("01_GarageTerminal", 8);
+        assert!(!p.is_loading(), "the garage is there");
     }
 }

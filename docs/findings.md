@@ -144,10 +144,10 @@ each has a function that makes its step:
 | 1 | +0x1014230 | 21000 | A part | +0xdbd470 | +0x10158d0 |
 | 2 | +0x1013c40 | 21001 | A blueprint (AC data), by a pointer | +0xdbf360 | +0xdf5fb0 |
 | 3 | +0x1014c10 | 21002 | An emblem, by its number | +0xdbf4c0 | +0xdf5fb0 |
-| 4 | +0x1015190 | 21003 | Two numbers, the amounts before and after. Most likely OST chips | +0xdbeec0 | +0xdf5ea0 |
-| 5 | +0x10153f0 | 21005 | Unknown, from the object at +0x4e03a08, its +0x68 | +0xdbd650 | +0xdf6150, +0xe9a460 |
+| 4 | +0x1015190 | 21003 | OST chips, by two numbers: the amounts before and after | +0xdbeec0 | +0xdf5ea0 |
+| 5 | +0x10153f0 | 21005 | Most likely a new Loghunt rank, as the rewards for one followed. From the object at +0x4e03a08, its +0x68 | +0xdbd650 | +0xdf6150, +0xe9a460 |
 
-*Kinds 1 to 4 are seen, kind 5 and the callers are read.*
+*All kinds are seen, the callers are read.* A player marked the popup of kind 4 as the one for OST chips in session 9.
 
 **The step knows its kind.** Its +0xa8 leads to an object with the text's number at +0x44 and the kind at +0x48. *Seen in all
 popups that were recorded.* So one place, the function that runs windows, can tell all kinds apart, and nothing about the
@@ -210,8 +210,14 @@ game may forget it before the movie comes, the mod keeps the last one until the 
 In 0.4.0 scenes went by what the game had at that moment, so a shared scene before an ending would have been skipped once the game
 had forgotten the mission.
 
-+0x4f2ecf8 leads to the object that plays movies: +0x16ee7d0 starts one by its number, +0x16ee5e0 seems to tell whether one is
-playing, and the skip key calls +0x16ef2b0. None of this is used for launch scenes. *Read.*
++0x4f2ecf8 leads to `CSMovie`, which plays movies. It has the main movie at +0xf0 while there is one, and those inside menus from +0x58
+on. +0x16ee7d0 starts one by its number, or has it follow the one that is playing. +0x16ef2b0 stops one (0 is the main movie) and
+forgets the one that was to follow. The skip key calls it. *Read.*
+
+**The movie does not belong to its window.** The window only waits until `CSMovie` is done. *Read.* With only the window hidden, movie
+2000 played in the garage, and a briefing played once its mission had started. *Seen* in session 9. So since 0.5 the mod also stops the main
+movie once it has hidden such a window. It looks for it for up to 3 seconds and stops it until it is gone, unless a window for a movie that
+may be seen opens first.
 
 `01_CutsceneKeyGuide` shows the key for skipping. Its parent tells what it belongs to:
 
@@ -245,25 +251,43 @@ is that of its file: `s10_00_0020` is 10000020.
 | Manager +0xb0, +0xb8 | Linked list of the scenes that are playing, and how many. A node has its scene at +0x10 |
 | Manager +0x150 | Flags: 1 a scene is active, 2 its camera is on the screen, 0x1000 it is to be skipped |
 | Scene +0xb8 | Its number |
-| Scene +0x130 | Not 0 if it cannot be skipped |
+| Scene +0x130 | Not 0 if the player may not skip it. Set when the scene is made, from something that does not depend on the scene |
+| Scene +0xb0 | Its data. Bit 2 at +0x30 is set if nobody may skip it. *Documented by momotori01* |
 
-**Skipping:** +0x11dd7b0 takes `CSRemo` and a pointer to a number, -1 for whichever is playing. It checks whether the scene can be skipped, and
-if so sets the flag 0x1000. The window with the key calls it at +0xf544f7. *Read.* The mod calls the same function, half a second after the
-scene's camera is on the screen. So the game goes on as if the player had pressed the key.
+**Skipping:** the window with the key calls +0x11dd7b0 at +0xf544f7, which leads to +0x11f1610. That one takes the manager, a pointer to a
+number (-1 for whichever is playing), and whether to force it. It asks +0x11ecc40 whether the player may skip the scene, and if so, or
+if it is forced, sets the flag 0x1000. It only does so while the scene is on the screen. **Its result is always false**, so only the flag tells
+whether it worked. *Read.*
+
+What follows is in the manager's work for each frame, +0x11f2e60. *Read:*
+
+1. While a scene is not on the screen, it covers the screen with a color. That is the fade number 3 of the object at +0x4e1bda8.
+2. While it is on the screen, it keeps that fade clear.
+3. With the flag 0x1000, it fades to black over half a second instead. Once the fade is as dark as it can be, it ends the scene.
+
++0x12d72c0 sets a fade at once. So the mod asks for the skip and sets the fade to black right away, and the game ends the scene the
+next time it looks. The scene still gets ready first, for about a second, in which it loads. 0.4 waited half a second and then let the game fade, which
+took a second more.
+
+**Keeping a scene from starting** is something the game can do too: +0x11f1340 makes scenes, and leaves one out if the manager's flag
+0x80000 is set and the scene's row in a table has a byte at +0x28. That is most likely `isRetryPlayCancel` in `CutsceneMapIdParam`, for a retry
+from a checkpoint. *Guess.* The mod does not use it: whatever waits for the end of a scene may then wait forever, and only the
+game's own list tells where that is fine.
 
 | Numbers | What | The mod |
 |---|---|---|
 | 100000 | Leaving the garage. *Documented by momotori01* | Skips it |
 | 200000 to 200012 | The AC arrives for a sortie, also for an AC test. *Documented by momotori01* | Skips them |
-| 210000 to 250020 | Shared by missions too, as their files are also `s00`. Probably other launches and returns. *Guess* | Skips them, but not in or after a mission that has an ending, nor if the mission cannot be told |
-| 500000, 500010 | `s00_50`. Unknown | Plays them |
-| From 3200010 | Scenes of the story | Skips one only if it is the opening of a mission |
+| 210000 to 250020 | Shared by missions too. 230000, 240000 and 240500 start an arena fight, before 200010. 250020 came at the end of one, before the results. *Seen* | Skips them, but not in or after a mission that has an ending, nor if the mission cannot be told |
+| 500000, 500010 | `s00_50`. 500000 came in the middle of mission 4030. *Seen* | Skips them like those of the story |
+| From 3200010 | Scenes of the story: 10000020 opens Illegal Entry and 10000010 is in the middle of it. In mission 4030 these are 41100030, and 41100000 and 41100010. *Seen* | Skips them in missions of the story that have no ending |
 
-An opening starts less than 10 seconds after the first loading screen since the title, the garage or the last results, in a mission of the
-story without an ending. In the recordings, every load opens exactly one loading window. By this rule the scene one second after loading in
-Illegal Entry is an opening, and the one 66 seconds later is not. *Seen*, without the numbers of the scenes.
+200010 (in the first arena fight) and 200012 (in training) did not let the player skip them for 5 seconds, which is all they last. *Seen.*
+The mod forces the skip for all but scenes of the story. For those the game may have a reason.
 
-The log has each scene with its number, the mission and what the mod takes it for, as `SCENE`.
+For a moment the number of a new scene is 0. *Seen.* Scenes that start while the game is loading are skipped when the loading screen closes.
+
+The log has each scene with its number, the mission and what the mod takes it for, as `SCENE`, and when it was skipped and when it was over.
 
 ## Windows and steps
 
@@ -282,9 +306,9 @@ The log has each scene with its number, the mission and what the mod takes it fo
 
 ## Finding these after an update
 
-Each pattern is next to the code that uses the place, in `crates/game/src`: +0xd61af0 in `windows.rs`, the scenes in `scenes.rs`, and, only for the
-recorder, +0xaf40d0 (gives fixed parts) in `commands.rs` and +0xd428b0 in `menu.rs`. Each gave exactly one match. One pattern for the place at +0xf544f7 gives both the pointer to `CSRemo` and the function that skips, also with one match in the
-recorded code. The handler for commands is the function in a class's table that calls +0xaf40d0.
+Each pattern is next to the code that uses the place, in `crates/game/src`: +0xd61af0 in `windows.rs`, the scenes in `scenes.rs`, the movies in `movies.rs`, and, only for the
+recorder, +0xaf40d0 (gives fixed parts) in `commands.rs` and +0xd428b0 in `menu.rs`. Each gave exactly one match. The places for scenes and
+movies have one match each in the recorded code. The handler for commands is the function in a class's table that calls +0xaf40d0.
 
 ## Working next to ac6-roguelike
 
@@ -308,24 +332,29 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Look everything up at once, and put the hooks on top of those of ac6-roguelike (0.1.1) | Works |
 | End the step of a window before it opens (0.2) | Works for tutorials and unlock messages. The next one follows within 20 ms |
 | Have the first state of a group lead to its last (0.2) | Works |
-| Lead around the scenes of the garage (0.3) | Fits the recorded script, not seen in the game yet |
-| Ask the game to skip a scene, with the function that its key uses (0.4) | Works in the stand-in for the game, not seen in the game yet |
+| Lead around the scenes of the garage (0.3) | Works. All 6 places in the script were changed each time |
+| Ask the game to skip a scene, with the function that its key uses (0.4) | Works for some scenes, a second after they appear. The mod took the result of the function for an answer, which it is not |
+| Force the skip, and make the screen black at once (0.5) | Works in the stand-in for the game, not seen in the game yet |
+| Hide the window of a movie (0.2 for briefings, 0.3 for others) | The movie plays later, without its window |
+| Stop the movie as well (0.5) | Works in the stand-in for the game, not seen in the game yet |
 | Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter. Removed in 0.4.1 |
 
 ## How each setting is to work
 
 | Setting | How | State |
 |---|---|---|
-| `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script end right away, and its [scenes](#scenes-in-the-garage) are left out | Voices work in the game. Scenes are in 0.3, to be tested |
+| `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script end right away, and its [scenes](#scenes-in-the-garage) are left out | Works in the game |
 | `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | Works in the game |
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
-| `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list | In 0.2, to be tested in the game |
-| `disable_launch_and_return_scenes` | The game is asked to skip the [scene](#real-time-scenes), as its key does | In 0.4, to be tested in the game |
-| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, unless the mission is one with an ending | In 0.3, to be tested in the game |
-| `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | In 0.3, to be tested in the game |
-| `disable_blueprint_notifications` | The same with the kind 2 | In 0.3, to be tested in the game |
-| `disable_part_notifications` | The same with the kind 1. The part has to be added all the same | In 0.3, to be tested in the game |
-| `disable_data_log_notifications` | The step of [`02_ArchiveDialog`](#data-logs) ends before its window opens | In 0.3, to be tested in the game |
+| `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | The window is hidden in the game. Stopping the movie is in 0.5, to be tested |
+| `disable_launch_and_return_scenes` | The game skips the [scene](#real-time-scenes) as soon as it is on the screen, also if the player may not | In 0.5, to be tested in the game |
+| `disable_mission_scenes` | The same for scenes of the story, but only if the player may skip them, and not in missions with an ending | In 0.5, to be tested in the game |
+| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped, unless the mission is one with an ending | The window is hidden in the game. Stopping the movie is in 0.5, to be tested |
+| `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |
+| `disable_blueprint_notifications` | The same with the kind 2 | Works in the game |
+| `disable_ost_notifications` | The same with the kind 4 | In 0.5, to be tested in the game |
+| `disable_part_notifications` | The same with the kind 1. The part has to be added all the same | Hides them in the game |
+| `disable_data_log_notifications` | The step of [`02_ArchiveDialog`](#data-logs) ends before its window opens | Hides them in the game |
 
 If something is not found with certainty when the game starts, its setting stays off and the log says so.
 
@@ -334,7 +363,7 @@ Limits that the settings keep to:
 - Voices in missions, arena fights and training are never touched.
 - Briefings can still be watched from the sortie screen.
 - Endings always play.
-- Scenes in the middle of a mission always play.
+- Voices that belong to a scene of the story end with it.
 - Each setting hides only its own kind. A message about an unlock can come with both a voice and a popup, and these belong
   to two settings.
 
@@ -347,12 +376,12 @@ Limits that the settings keep to:
 | 6 | This mod, 0.1.1, and ac6-roguelike 1.3.0 | A new game, the movie after Illegal Entry, unlock messages, an arena win, four kinds of reward popup |
 | 7 | The same | The same again, an arena win with a part, a tutorial by command in the garage |
 | 8 | This mod, 0.2.0, and ac6-roguelike 1.3.0 | The settings for voices, unlock messages and tutorials at work, through all of Illegal Entry and the menus. Data logs |
+| 9 | This mod, 0.4.1, and ac6-roguelike 1.3.0 | Illegal Entry, arena fights, mission 4030 and training with every setting on. Numbers of scenes, movies that play without their window, all kinds of reward popup |
 
 Not recorded yet:
 
-- [ ] A reward of kind 5
-- [ ] The numbers of the scenes, above all those at the start of Illegal Entry and on a return
-- [ ] The settings that are new in 0.3 and 0.4, and automatic briefings with their setting on
+- [ ] The settings that are new in 0.5
+- [ ] The scene of a return, if there is one
 - [ ] Whether a hidden data log is in the archive
 - [ ] An ending
 
