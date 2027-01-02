@@ -4,9 +4,9 @@
 mod log;
 #[cfg(feature = "recorder")]
 mod recorder;
+mod scripts;
 mod session;
 mod setup;
-mod voices;
 
 use garageskips_core::config::Config;
 use garageskips_game::app;

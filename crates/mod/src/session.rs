@@ -1,7 +1,7 @@
 //! Applies the settings while the game runs.
 
 use crate::log;
-use crate::voices;
+use crate::scripts;
 use garageskips_core::config::Config;
 use garageskips_core::memory::Memory;
 use garageskips_core::movies::Stop;
@@ -134,7 +134,7 @@ impl Session {
 
 impl Handler for Session {
     fn frame(&mut self) {
-        voices::apply();
+        scripts::apply();
         let now = self.now();
         if now >= self.looked + PAUSE {
             self.looked = now;

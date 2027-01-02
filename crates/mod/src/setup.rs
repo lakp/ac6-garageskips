@@ -3,8 +3,8 @@
 use crate::log;
 #[cfg(feature = "recorder")]
 use crate::recorder::{self, Recorder};
+use crate::scripts::{self, Wanted};
 use crate::session::{Players, Record, Session};
-use crate::voices;
 use garageskips_core::config::Config;
 use garageskips_core::memory::Memory;
 use garageskips_game::hook;
@@ -145,12 +145,13 @@ fn install(config: &Config, run_window: Option<u64>, players: Players, record: O
     if movies && players.movies.is_none() {
         log!("ERROR: briefings and movies cannot be skipped");
     }
+    let wanted = Wanted::new(config, players.scenes.is_some());
     let session = Box::new(Session::new(config, players, record));
     // SAFETY: the pattern identified exactly one place, inside the game's code.
     let installed = run_window.is_some_and(|run| report("windows", unsafe { windows::handle(run, session) }));
     if !installed {
         log!("ERROR: nothing can be hidden or skipped");
-    } else if config.disable_garage_dialogue {
-        voices::watch();
+    } else if wanted.garage || wanted.missions {
+        scripts::watch(wanted);
     }
 }

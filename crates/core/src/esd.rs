@@ -92,6 +92,9 @@ const RUN: usize = 0x08;
 const RUN_COUNT: usize = 0x10;
 const INNER: usize = 0x18;
 const INNER_COUNT: usize = 0x20;
+const FORMULA: usize = 0x28;
+const FORMULA_SIZE: usize = 0x30;
+const MAX_FORMULA: u64 = 0x400;
 const MAX_DEPTH: u32 = 8;
 
 const COMMAND_SIZE: usize = 0x18;
@@ -118,9 +121,11 @@ pub struct Condition {
     pub commands: Vec<Command>,
     /// Checked once this one is met.
     pub inner: Vec<Condition>,
+    /// Where its formula is, and what that says.
+    pub formula: (u64, Vec<u8>),
 }
 
-/// A pointer in a machine that is to lead elsewhere.
+/// Eight bytes of a machine that are to change, such as a pointer that is to lead elsewhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Change {
     pub place: u64,
@@ -171,9 +176,22 @@ impl Contents {
 
     /// The states of a group, or `None` if there is no such group or any part of it makes no sense.
     pub fn group(&self, id: u64) -> Option<Vec<State>> {
+        let (_, group) = self.groups()?.into_iter().find(|(_, g)| u64_at(g, 0) == Some(id))?;
+        self.states(group)
+    }
+
+    /// The states of all groups, or `None` if any part of them makes no sense.
+    pub fn all_states(&self) -> Option<Vec<State>> {
+        let states: Option<Vec<_>> = self.groups()?.into_iter().map(|(_, g)| self.states(g)).collect();
+        Some(states?.into_iter().flatten().collect())
+    }
+
+    fn groups(&self) -> Option<Vec<(u64, &[u8])>> {
         let head = self.at(self.address, HEAD)?;
-        let groups = self.list(head, GROUPS, GROUP_COUNT, GROUP_SIZE, MAX_GROUPS)?;
-        let (_, group) = groups.into_iter().find(|(_, g)| u64_at(g, 0) == Some(id))?;
+        self.list(head, GROUPS, GROUP_COUNT, GROUP_SIZE, MAX_GROUPS)
+    }
+
+    fn states(&self, group: &[u8]) -> Option<Vec<State>> {
         let states = self.list(group, STATES, STATE_COUNT, STATE_SIZE, MAX_STATES)?;
         let state = |(address, data)| {
             Some(State {
@@ -200,9 +218,19 @@ impl Contents {
                 target: u64_at(data, TARGET)?,
                 commands: self.commands(data, RUN, RUN_COUNT)?,
                 inner: self.conditions(data, INNER, INNER_COUNT, depth - 1)?,
+                formula: self.formula(data)?,
             })
         };
         pointers.into_iter().map(condition).collect()
+    }
+
+    fn formula(&self, condition: &[u8]) -> Option<(u64, Vec<u8>)> {
+        let (start, size) = (u64_at(condition, FORMULA)?, u64_at(condition, FORMULA_SIZE)?);
+        if size == 0 {
+            return Some((0, Vec::new()));
+        }
+        let size = usize::try_from(size.min(MAX_FORMULA)).ok()?;
+        Some((start, self.at(start, size)?.to_vec()))
     }
 
     fn commands(&self, owner: &[u8], list: usize, count: usize) -> Option<Vec<Command>> {

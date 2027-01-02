@@ -7,6 +7,7 @@ pub mod config;
 pub mod esd;
 pub mod garage;
 pub mod memory;
+pub mod missions;
 pub mod movies;
 pub mod pattern;
 pub mod progress;
