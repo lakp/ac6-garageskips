@@ -1,6 +1,6 @@
 # ac6-garageskips
 
-A mod for Armored Core VI: Fires of Rubicon that hides what interrupts you between missions: garage dialogue, unlock messages,
+A mod for Armored Core VI: Fires of Rubicon that hides what interrupts you: garage dialogue, unlock messages,
 tutorials, mission briefings that start by themselves, cutscenes, story movies, and popups for rewards and data logs.
 
 **Version 0.5 is a test version.**
