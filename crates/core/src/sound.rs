@@ -33,20 +33,21 @@ impl Early {
         };
     }
 
-    /// Has to be called with each volume that the game sets, which it does in every frame while the world is covered. Also
-    /// returns how long the game would have taken to turn the sound on, once it does.
-    pub fn set(&mut self, volume: f32, now: u64) -> (Volume, Option<u64>) {
-        let Some(since) = self.since.filter(|since| now.saturating_sub(*since) < LONGEST) else {
+    /// Has to be called with each volume that the game sets, which it does in every frame while the world is covered.
+    pub fn set(&mut self, volume: f32, now: u64) -> Volume {
+        if self.since.is_none_or(|since| now.saturating_sub(since) >= LONGEST) {
             self.since = None;
-            return (Volume::AsTheGame, None);
-        };
-        let action = if self.is_on { Volume::Leave } else { Volume::TurnOn };
-        self.is_on = true;
-        let appears = volume >= ON;
-        if appears {
+            return Volume::AsTheGame;
+        }
+        if volume >= ON {
+            // The world appears.
             self.since = None;
         }
-        (action, appears.then_some(now - since))
+        if std::mem::replace(&mut self.is_on, true) {
+            Volume::Leave
+        } else {
+            Volume::TurnOn
+        }
     }
 }
 
@@ -57,35 +58,31 @@ mod tests {
     #[test]
     fn changes_nothing_unless_asked() {
         let mut early = Early::default();
-        assert_eq!(early.set(0.0, 0), (Volume::AsTheGame, None));
-        assert_eq!(early.set(1.0, 10), (Volume::AsTheGame, None));
+        assert_eq!(early.set(0.0, 0), Volume::AsTheGame);
+        assert_eq!(early.set(1.0, 10), Volume::AsTheGame);
     }
 
     #[test]
     fn is_on_until_the_world_appears() {
         let mut early = Early::default();
         early.start(1_000);
-        assert_eq!(early.set(0.0, 1_010), (Volume::TurnOn, None));
-        assert_eq!(early.set(0.0, 1_020), (Volume::Leave, None), "once is enough");
-        assert_eq!(early.set(1.0, 2_100), (Volume::Leave, Some(1_100)));
-        assert_eq!(
-            early.set(0.0, 2_200),
-            (Volume::AsTheGame, None),
-            "the next loading screen"
-        );
+        assert_eq!(early.set(0.0, 1_010), Volume::TurnOn);
+        assert_eq!(early.set(0.0, 1_020), Volume::Leave, "once is enough");
+        assert_eq!(early.set(1.0, 2_100), Volume::Leave);
+        assert_eq!(early.set(0.0, 2_200), Volume::AsTheGame, "the next loading screen");
     }
 
     #[test]
     fn turns_it_on_at_once_if_the_world_appears_first() {
         let mut early = Early::default();
         early.start(1_000);
-        assert_eq!(early.set(1.0, 1_005), (Volume::TurnOn, Some(5)));
+        assert_eq!(early.set(1.0, 1_005), Volume::TurnOn);
     }
 
     #[test]
     fn gives_up_if_the_world_does_not_appear() {
         let mut early = Early::default();
         early.start(1_000);
-        assert_eq!(early.set(0.0, 6_000), (Volume::AsTheGame, None));
+        assert_eq!(early.set(0.0, 6_000), Volume::AsTheGame);
     }
 }

@@ -50,6 +50,18 @@ impl Kind {
     }
 }
 
+/// How to skip a scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// End it, whether the player may skip it or not.
+    End {
+        /// Turn the sound on too: the game would do that only once the scene or the world appears, and voices start before.
+        sound: bool,
+    },
+    /// Ask the game, which agrees only if the player may skip it. There may be a reason for that in the story.
+    Ask,
+}
+
 /// What is still to be done about one scene.
 #[derive(Debug)]
 pub struct Skip(Option<Kind>);
@@ -60,14 +72,20 @@ impl Skip {
         Self(kind)
     }
 
-    /// The kind of this scene, if it is time to skip it. `scene` is this one, as it is at the moment. Each is skipped once:
-    /// the game decides whether the player may skip a scene when it makes it, so its answer stays the same.
-    pub fn next(&mut self, scene: &Scene) -> Option<Kind> {
-        // The game cannot tell before that whether the player may skip it.
-        if self.0? == Kind::Story && !scene.on_screen {
-            return None;
-        }
-        self.0.take().filter(|_| !scene.skipped)
+    /// What to do now. `scene` is this one, as it is at the moment. Each is acted on once: the game decides whether the player
+    /// may skip a scene when it makes it, so its answer stays the same.
+    pub fn next(&mut self, scene: &Scene) -> Option<Action> {
+        let action = match self.0? {
+            // The game cannot tell before that whether the player may skip it.
+            Kind::Story if !scene.on_screen => return None,
+            Kind::Story => Action::Ask,
+            Kind::Startup => Action::End {
+                sound: !scene.on_screen,
+            },
+            Kind::Launch | Kind::Shared => Action::End { sound: false },
+        };
+        self.0 = None;
+        (!scene.skipped).then_some(action)
     }
 }
 
@@ -138,7 +156,7 @@ mod tests {
             disable_launch_scenes: true,
             ..none.clone()
         };
-        let arrival = Config {
+        let startup = Config {
             disable_startup_scenes: true,
             ..none.clone()
         };
@@ -150,7 +168,7 @@ mod tests {
         for (config, expected) in [
             (&none, &[][..]),
             (&launch, &[Kind::Launch, Kind::Shared]),
-            (&arrival, &[Kind::Startup]),
+            (&startup, &[Kind::Startup]),
             (&story, &[Kind::Story]),
             (&Config::default(), &all),
         ] {
@@ -174,9 +192,15 @@ mod tests {
     fn ends_scenes_before_they_appear() {
         for kind in [Kind::Launch, Kind::Startup, Kind::Shared] {
             let mut skip = Skip::new(Some(kind));
-            assert_eq!(skip.next(&READY), Some(kind));
+            let sound = kind == Kind::Startup;
+            assert_eq!(skip.next(&READY), Some(Action::End { sound }), "{kind:?}");
             assert_eq!(skip.next(&READY), None, "once is enough");
-            assert_eq!(Skip::new(Some(kind)).next(&SHOWN), Some(kind), "there already");
+            let late = Skip::new(Some(kind)).next(&SHOWN);
+            assert_eq!(
+                late,
+                Some(Action::End { sound: false }),
+                "the game has turned the sound on"
+            );
         }
     }
 
@@ -184,7 +208,7 @@ mod tests {
     fn asks_about_the_story_once_the_game_can_tell() {
         let mut skip = Skip::new(Some(Kind::Story));
         assert_eq!(skip.next(&READY), None);
-        assert_eq!(skip.next(&SHOWN), Some(Kind::Story), "as soon as it appears");
+        assert_eq!(skip.next(&SHOWN), Some(Action::Ask), "as soon as it appears");
         assert_eq!(skip.next(&SHOWN), None, "the answer stays the same");
     }
 

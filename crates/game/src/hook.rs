@@ -46,16 +46,32 @@ pub unsafe fn install(address: u64, replacement: *const (), prepare: impl FnOnce
 
 /// Makes the entry at `slot` of a class's table of functions point to `replacement`. This changes no
 /// code, so the game's copy protection, which looks after code, does not mind.
+/// `prepare` gets the function that the entry held, before the first call. That need not be the game's:
+/// another mod may have put its own there, which has to go on working.
 ///
 /// # Safety
 /// `slot` must be such an entry, and `replacement` a function that can take the place of its own.
-pub unsafe fn replace_entry(slot: u64, replacement: *const ()) -> Result<(), String> {
+pub unsafe fn replace_entry(slot: u64, replacement: *const (), prepare: impl FnOnce(*const ())) -> Result<(), String> {
     let before = Process.u64(slot).filter(|_| slot.is_multiple_of(8));
     let before = before.ok_or("the entry cannot be read")?;
     let after = replacement as u64;
+    if before == after {
+        return Err("already replaced".into());
+    }
+    prepare(before as *const ());
+    let mut replaced = false;
     // SAFETY: the caller vouches for the entry.
-    if !unsafe { change(slot, 8, || AtomicU64::from_ptr(slot as *mut u64).store(after, SeqCst)) } {
+    let writable = unsafe {
+        change(slot, 8, || {
+            let entry = AtomicU64::from_ptr(slot as *mut u64);
+            replaced = entry.compare_exchange(before, after, SeqCst, SeqCst).is_ok();
+        })
+    };
+    if !writable {
         return Err("the entry cannot be changed".into());
+    }
+    if !replaced {
+        return Err("something else changed the entry at the same time".into());
     }
     let patch = Patch {
         address: slot,

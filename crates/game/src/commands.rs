@@ -74,15 +74,13 @@ pub fn find(module: &GameModule, give: u64) -> Result<Place, String> {
 /// # Safety
 /// `place` must be from [`find`], given the right function.
 pub unsafe fn observe(place: Place, observer: Observer) -> Result<(), String> {
-    // Not the handler itself: another mod may have put its own function there since it was found, which has to go on working.
-    let current = Process.ptr(place.entry).ok_or("the entry cannot be read")?;
-    // SAFETY: the caller vouches for the entry, so this is the handler or what took its place.
-    let original = unsafe { std::mem::transmute::<*const (), Handler>(current as _) };
-    if HOOK.set((original, observer)).is_err() {
-        return Err("already replaced".into());
-    }
+    let prepare = |original| {
+        // SAFETY: the caller vouches for the entry, so this is the handler or what was put in front of it.
+        let original = unsafe { std::mem::transmute::<*const (), Handler>(original) };
+        let _ = HOOK.set((original, observer));
+    };
     // SAFETY: the replacement hands everything on to what the entry holds.
-    unsafe { hook::replace_entry(place.entry, observed as *const ()) }
+    unsafe { hook::replace_entry(place.entry, observed as *const (), prepare) }
 }
 
 fn is_handler(function: u64) -> bool {
@@ -198,5 +196,8 @@ mod tests {
             (123, 7),
             "the observer, the other mod, the game"
         );
+        // SAFETY: as above.
+        let again = unsafe { observe(place, Box::new(|_, _| {})) };
+        assert!(again.is_err(), "it must not hand commands on to itself");
     }
 }

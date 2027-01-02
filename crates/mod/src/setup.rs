@@ -33,12 +33,7 @@ pub fn run(module: &GameModule, config: &Config, shared: bool) {
     let record = recorder.map(Recorder::start);
     #[cfg(not(feature = "recorder"))]
     let record = None;
-    let players = Players {
-        scenes: scene_player(module, &places),
-        movies: movie_player(module, &places),
-        sound: config.disable_startup_scenes.then(|| sound(module, &places)).flatten(),
-    };
-    install(config.clone(), run_window, players, record);
+    install(module, &places, config.clone(), run_window, record);
     log!("--- ready");
     loop {
         for address in hook::repair() {
@@ -118,16 +113,7 @@ fn sound(module: &GameModule, places: &Places) -> Option<Sound> {
         scene_wait: scene_wait?,
     };
     // SAFETY: each pattern identified exactly one place.
-    match unsafe { Sound::follow(parts) } {
-        Ok(sound) => {
-            log!("volume: followed");
-            Some(sound)
-        }
-        Err(e) => {
-            log!("ERROR: volume: not followed, {e}");
-            None
-        }
-    }
+    Some(unsafe { Sound::new(parts) })
 }
 
 /// Logs whether a function of the game was replaced, and returns it.
@@ -159,22 +145,31 @@ fn wait_for_roguelike(window: Option<(u64, u64)>) {
     }
 }
 
-/// Has the settings applied from now on. All of them depend on the function that runs windows.
-fn install(mut config: Config, run_window: Option<u64>, players: Players, record: Option<Record>) {
-    if config.skips_scenes() && players.scenes.is_none() {
+/// Has the settings applied from now on, as far as the game has what they need. All of them depend on `run_window`, the
+/// function that runs windows.
+fn install(module: &GameModule, places: &Places, mut config: Config, run_window: Option<u64>, record: Option<Record>) {
+    // Everything is looked for before anything is decided, so that the log has all that is missing.
+    let scenes = scene_player(module, places);
+    let movies = movie_player(module, places);
+    let sound = sound(module, places);
+    if config.skips_scenes() && scenes.is_none() {
         log!("ERROR: launch, startup and mission scenes cannot be skipped");
         config.keep_scenes();
     }
-    if config.skips_movies() && players.movies.is_none() {
+    if config.skips_movies() && movies.is_none() {
         log!("ERROR: briefings and movies cannot be skipped");
         config.keep_movies();
     }
-    let session = Box::new(Session::new(&config, players, record));
-    // SAFETY: the pattern identified exactly one place, inside the game's code.
-    let installed = run_window.is_some_and(|run| report("windows", unsafe { windows::handle(run, session) }));
-    if !installed {
-        log!("ERROR: nothing can be hidden or skipped");
-    } else {
+    let handled = run_window.is_some_and(|run| {
+        let sound = sound.filter(|sound| config.disable_startup_scenes && report("volume", sound.follow()));
+        let players = Players { scenes, movies, sound };
+        let session = Box::new(Session::new(&config, players, record));
+        // SAFETY: the pattern identified exactly one place, inside the game's code.
+        report("windows", unsafe { windows::handle(run, session) })
+    });
+    if handled {
         scripts::watch(&config);
+    } else {
+        log!("ERROR: nothing can be hidden or skipped");
     }
 }

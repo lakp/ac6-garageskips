@@ -55,14 +55,7 @@ type SetVolume = unsafe extern "system" fn(f32, f32);
 struct Hook {
     original: SetVolume,
     start: Instant,
-    state: Mutex<State>,
-}
-
-#[derive(Default)]
-struct State {
-    early: Early,
-    /// How long the game took, until it is asked for.
-    took: Option<u64>,
+    early: Mutex<Early>,
 }
 
 static HOOK: OnceLock<Hook> = OnceLock::new();
@@ -70,64 +63,55 @@ static HOOK: OnceLock<Hook> = OnceLock::new();
 /// The addresses that [`SITES`] lead to.
 #[derive(Clone, Copy, Debug)]
 pub struct Parts {
+    /// Where the game keeps the pointer to `CSSound`.
     pub sound: u64,
     pub set_volume: u64,
     pub scene_wait: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Sound {
-    /// Where the game keeps the pointer to `CSSound`, and the longest wait.
-    slot: u64,
-    longest: u64,
-}
+pub struct Sound(Parts);
 
 impl Sound {
-    /// Follows the volume that the game sets from now on.
-    ///
     /// # Safety
     /// The parts must be what their patterns found.
-    pub unsafe fn follow(parts: Parts) -> Result<Self, String> {
+    pub unsafe fn new(parts: Parts) -> Self {
+        Self(parts)
+    }
+
+    /// Follows the volume that the game sets from now on.
+    pub fn follow(&self) -> Result<(), String> {
         let prepare = |original| {
             // SAFETY: the original has this signature.
             let original = unsafe { std::mem::transmute::<*const (), SetVolume>(original) };
             let _ = HOOK.set(Hook {
                 original,
                 start: Instant::now(),
-                state: Mutex::default(),
+                early: Mutex::default(),
             });
         };
-        // SAFETY: the caller vouches for the function.
-        unsafe { hook::install(parts.set_volume, replacement as *const (), prepare) }?;
-        Ok(Self {
-            slot: parts.sound,
-            longest: parts.scene_wait,
-        })
+        // SAFETY: whoever made this vouched for the function.
+        unsafe { hook::install(self.0.set_volume, replacement as *const (), prepare) }
     }
 
-    /// Turns the sound on before the world appears, for when there is no scene to wait for. Returns how long the game had
-    /// held some of it back, in seconds, if it did.
+    /// Turns the sound on before the world appears, for when there is no scene to wait for. Returns whether the game held
+    /// some of it back, which it now lets go of.
     ///
     /// # Safety
     /// Has to be called on the game's thread.
-    pub unsafe fn start_early(&self) -> Option<f32> {
+    pub unsafe fn start_early(&self) -> bool {
         if let Some(hook) = HOOK.get() {
-            lock(&hook.state).early.start(hook.now());
+            lock(&hook.early).start(hook.now());
         }
-        let sound = Process.ptr(self.slot)?;
-        if Process.u8(sound + WAITING)? != 1 {
-            return None;
-        }
-        let waited = f32::from_bits(Process.i32(sound + WAITED)? as u32);
-        let longest = Process.i32(self.longest)?;
+        let waiting = Process
+            .ptr(self.0.sound)
+            .filter(|sound| Process.u8(sound + WAITING) == Some(1));
+        let Some((sound, longest)) = waiting.zip(Process.bytes(self.0.scene_wait, size_of::<f32>())) else {
+            return false;
+        };
         // SAFETY: the game's own object, and the caller vouches for the thread. This is the time after which the game goes
         // on by itself.
-        unsafe { Process.write(sound + WAITED, &longest.to_le_bytes()) }.then_some(waited)
-    }
-
-    /// How many milliseconds after that the game turned the sound on itself. Returned once.
-    pub fn took(&self) -> Option<u64> {
-        lock(&HOOK.get()?.state).took.take()
+        unsafe { Process.write(sound + WAITED, &longest) }
     }
 }
 
@@ -142,12 +126,7 @@ unsafe extern "system" fn replacement(volume: f32, seconds: f32) {
     /// Short enough for the first word, and no sudden noise.
     const SOON: f32 = 0.05;
     let Some(hook) = HOOK.get() else { return };
-    let action = {
-        let mut state = lock(&hook.state);
-        let (action, took) = state.early.set(volume, hook.now());
-        state.took = took.or(state.took);
-        action
-    };
+    let action = lock(&hook.early).set(volume, hook.now());
     // SAFETY: the game's own arguments, or others that mean as much to it.
     match action {
         Volume::AsTheGame => unsafe { (hook.original)(volume, seconds) },

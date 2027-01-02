@@ -305,7 +305,8 @@ So a scene that ends before it appears leads to the last of these.
 
 Since 0.5.8, when a startup scene ends before it appears, the mod turns the volume up with the game's next call, and leaves out the calls with 0
 until the world appears, for 5 seconds at most. It also sets the seconds to their limit, so that the game lets go by itself. That this
-is all that cuts off the words is a *guess*. The log has both as `SOUND`, with the time that the game would have taken.
+is all that cuts off the words is a *guess*. The log has a line `SOUND` for it, which
+tells whether the game held back any sound. 0.5.8 and 0.5.9 also logged how long the game would have taken.
 
 **Scenes of a return:** `returnCutsceneIdx` names them, but none was ever seen. In sessions 8 to 12 there were 95 scenes that belong to no
 mission in particular, and all of them were launches, arrivals or parts of arena fights. The player knows of none either. So no setting
@@ -376,7 +377,9 @@ Both mods replace the function that runs windows, and while this one records, al
 **Before 0.5.9, the recorder took the commands away from ac6-roguelike.** It replaced the entry on top of the filter of ac6-roguelike, but handed
 each command on to the game's own function, which it had looked up before, instead of to what the entry held. So nothing got to that
 filter, which blocks free parts and notices lost missions. This needed a build that records, with `write_log` on. *Shown by a test. The session
-that works on ac6-roguelike reported it, after a player had got the MELANDER C3 parts from mission 4010.* With 0.5.9 the player reported that all works. No log of that was looked at.
+that works on ac6-roguelike reported it, after a player had got the MELANDER C3 parts from mission 4010.* With 0.5.9 the player
+reported that all works. No log of that was looked at. Since 0.5.10, whatever replaces an entry is given what the entry held, so it cannot
+hand on to anything else.
 Neither log had an error, so "no error" says little about whether the other mod still works.
 
 *Seen in the game with ac6-roguelike 1.3.0:* all hooks went in and neither log has an error, from a new game through a mission, the garage

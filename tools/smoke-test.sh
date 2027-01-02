@@ -68,6 +68,9 @@ ScenePlayer: +
 SkipScene: +
 SetFade: +
 StopMovie: +
+Sound: +
+SetVolume: +
+SceneWait: +
 windows: followed
 --- ready'
 hooked="$installed"'
@@ -93,8 +96,7 @@ SKIPPED scene 200010 before it appeared
 SCENE 200010 is over
 SKIPPED scene 200012 before it appeared
 volume: followed
-SOUND turned on early, the game had held it back for Some(0.25) s
-SOUND turned on by the game
+SOUND turned on early, some of it was held back: true
 SKIPPED scene 200011
 SCENE 210001 in mission None: None
 SCENE 10000010 in mission None: None'
@@ -116,7 +118,7 @@ WANT
 if compgen -G "$dir/release/*.txt" > /dev/null || grep -qE 'WINDOW|COMMAND' "$dir/release/ac6-garageskips.log"; then
     fail "WRONG: the build for players records the game"
 fi
-if grep -qE 'HIDDEN|SKIPPED|STOPPED' "$dir/none/ac6-garageskips.log"; then fail "WRONG: hides windows, although it is turned off"; fi
+if grep -qE 'HIDDEN|SKIPPED|STOPPED|SOUND|volume: followed' "$dir/none/ac6-garageskips.log"; then fail "WRONG: hides windows, although it is turned off"; fi
 [ -s "$dir/record/ac6-garageskips.code.txt" ] || fail "MISSING: saved code"
 [ -s "$dir/record/ac6-garageskips.objects.txt" ] || fail "MISSING: saved objects"
 if compgen -G "$dir/off/*.log" > /dev/null; then fail "WRONG: a log, although it is turned off"; fi
