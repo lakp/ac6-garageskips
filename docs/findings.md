@@ -203,12 +203,10 @@ come after the results and before the garage. The step is made by +0x1024110, wh
 | 2010 | Attack the Watchpoint (2050) |
 | 2020 | Steal the Survey Data (3011) |
 
-Its step ends with status 2 when the player skips it. *Seen.* The numbers of the endings are unknown, so the mod goes by the mission instead: it
-hides no movie after Shut Down the Closure Satellites (6000), Bring Down the Xylem (6010) and Coral Release (6020), and none if it
-cannot tell the mission. The row of the current mission is in the singleton `CSEventState`, at +0x24. *Read in ac6-roguelike, which uses it.* As the
-game may forget it before the movie comes, the mod keeps the last one until the garage opens. Movies and scenes go by the same one since 0.4.1.
-In 0.4.0 scenes went by what the game had at that moment, so a shared scene before an ending would have been skipped once the game
-had forgotten the mission.
+Its step ends with status 2 when the player skips it. *Seen.* The numbers of the endings are unknown.
+The mod hides each movie that follows a mission of the story, so since 0.5.11 the endings too, if they are in this window. The row of the
+current mission is in the singleton `CSEventState`, at +0x24. *Read in ac6-roguelike, which uses it.* As the game may forget it before the
+movie comes, the mod remembers that there was a mission until the garage or the title opens. Movies and scenes go by the same one since 0.4.1.
 
 +0x4f2ecf8 leads to `CSMovie`, which plays movies. It has the main movie at +0xf0 while there is one, and those inside menus from +0x58
 on. +0x16ee7d0 starts one by its number, or has it follow the one that is playing. +0x16ef2b0 stops one (0 is the main movie) and
@@ -323,9 +321,9 @@ game's own list tells where that is fine.
 |---|---|---|
 | 100000 | Leaving the garage. *Documented by momotori01* | Skips it |
 | 200000 to 200012 | The AC starts up for a sortie. *Documented by momotori01*, also for an AC test. All 49 in sessions 8 to 12 came at the start: 200000 and 200011 in missions, 200010 in arena fights and some missions and trainings, 200012 in training and in missions 3030 and 3430 | Skips them, by a setting of their own since 0.5.4 |
-| 210000 to 250020 | Shared by missions too. 230000, 240000 and 240500 start an arena fight, before 200010. 250020 came at the end of one, before the results. *Seen* | Skips them, but not after the results of a mission that has an ending, nor if the mission cannot be told |
+| 210000 to 250020 | Shared by missions too. 230000, 240000 and 240500 start an arena fight, before 200010. 250020 came at the end of one, before the results. *Seen* | Skips them |
 | 500000, 500010 | `s00_50`. 500000 came in the middle of mission 4030. *Seen* | Skips them like those of the story |
-| From 3200010 | Scenes of the story: 10000020 opens Illegal Entry and 10000010 is in the middle of it. In mission 4030 these are 41100030, and 41100000 and 41100010. *Seen* | Skips them in missions of the story, but not after the results of one with an ending |
+| From 3200010 | Scenes of the story: 10000020 opens Illegal Entry and 10000010 is in the middle of it. In mission 4030 these are 41100030, and 41100000 and 41100010. *Seen* | Skips them in missions of the story and until the garage opens after one, with all other numbers from 260000 on |
 | 30000000 | Opens Shut Down the Closure Satellites (6000). *Seen* | The same |
 | 30000020, 30000040, 30000030 | Coral Release (6020): at the start, 2 seconds after the arrival, and when it is won, before the results. *Seen* | The same |
 
@@ -340,8 +338,10 @@ story, which the player may skip, like 10100010 in 2120, and then the arrival.
 For a moment the number of a new scene is 0. *Seen.*
 
 **Endings:** in session 10 mission 6020 was won in mission replay. Nothing came after its results, and the garage followed. So the scenes before the
-results are not the ending. That in the story the endings come after the results, as all movies after missions do, is a *guess*. The mod skips
-no scene from there until the garage.
+results are not the ending. That in the story the endings come after the results, as all movies after missions do, is a *guess*. Until 0.5.10
+the mod skipped nothing from there until the garage in missions 6000 to 6999, so that endings played. Since 0.5.11 it treats them like the rest of
+the story: it asks the game to skip scenes, which may refuse, and stops movies. No ending was recorded yet, so neither its numbers nor how the
+game goes on after a skipped one are known. The credits are left alone.
 
 The log has each scene with its number, the mission and what the mod takes it for, as `SCENE`, when it was on the screen, when it was skipped and when it was over.
 
@@ -417,8 +417,8 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
 | `disable_launch_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020. Called `disable_launch_and_return_scenes` until 0.5.4 | Works in the game |
 | `disable_startup_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3, and called `disable_arrival_scenes` in 0.5.4 | Works in the game, also in mission 3430 since 0.5.3. The sound is on early since 0.5.8, which the player reported to work |
-| `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them, and not after the results of a mission with an ending | Works in the game. Missions with an ending are in 0.5.2, to be tested |
-| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped, unless the mission is one with an ending | Works in the game |
+| `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them. Endings too since 0.5.11 | Works in the game. Endings are to be tested |
+| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped. Endings too since 0.5.11 | Works in the game. Endings are to be tested |
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |
 | `disable_blueprint_notifications` | The same with the kind 2 | Works in the game |
 | `disable_ost_notifications` | The same with the kind 4 | Works in the game |
@@ -432,7 +432,7 @@ Limits that the settings keep to:
 
 - Voices in missions, arena fights and training are never touched.
 - Briefings can still be watched from the sortie screen.
-- Endings always play.
+- Endings are skipped like the rest of the story. The player decided that before 1.0. Until 0.5.10 they always played.
 - Voices that belong to a scene of the story end with it.
 - Each setting hides only its own kind. A message about an unlock can come with both a voice and a popup, and these belong
   to two settings.

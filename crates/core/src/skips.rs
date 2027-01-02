@@ -1,7 +1,7 @@
 //! Decides which windows are not to open.
 
 use crate::config::Config;
-use crate::progress::{Film, Progress};
+use crate::progress::Progress;
 
 /// A window that is about to open.
 #[derive(Clone, Copy, Debug)]
@@ -20,8 +20,8 @@ pub enum Hidden {
     UnlockMessage(i32),
     Tutorial(i32),
     Briefing,
-    /// With the row of the mission it follows.
-    Movie(i32),
+    /// After a mission. Endings too.
+    Movie,
     Part,
     Blueprint,
     Emblem,
@@ -33,7 +33,7 @@ pub enum Hidden {
 impl Hidden {
     /// Whether the window has a movie, which plays without it too.
     pub fn has_movie(self) -> bool {
-        matches!(self, Self::Movie(_) | Self::Briefing)
+        matches!(self, Self::Movie | Self::Briefing)
     }
 }
 
@@ -77,10 +77,7 @@ impl Skips {
                 let by_itself = self.list.is_some_and(|list| list + AS_PARENT == opening.parent);
                 (by_itself && config.disable_mission_briefings).then_some(Hidden::Briefing)
             }
-            "01_Movie" => {
-                let mission = progress.story().filter(|_| !progress.could_be_ending(Film::Movie))?;
-                config.disable_story_movies.then_some(Hidden::Movie(mission))
-            }
+            "01_Movie" => (progress.in_story() && config.disable_story_movies).then_some(Hidden::Movie),
             "02_GotReward" => match opening.reward? {
                 1 => config.disable_part_notifications.then_some(Hidden::Part),
                 2 => config.disable_blueprint_notifications.then_some(Hidden::Blueprint),
@@ -114,20 +111,20 @@ mod tests {
     }
 
     #[test]
-    fn hides_movies_but_no_endings() {
+    fn hides_movies_of_the_story() {
         let movie = popup("01_Movie", Some(2000));
         let skips = Skips::new(Config::default());
         let off = Skips::new(Config {
             disable_story_movies: false,
             ..Config::default()
         });
-        let mut progress = Progress::default();
-        assert_eq!(skips.hides(&movie, &progress), None, "the mission cannot be told");
-        progress.see(Some(2010));
-        assert_eq!(skips.hides(&movie, &progress), Some(Hidden::Movie(2010)));
-        assert_eq!(off.hides(&movie, &progress), None);
-        progress.see(Some(6010));
-        assert_eq!(skips.hides(&movie, &progress), None, "an ending");
+        for row in [2010, 6010] {
+            let mut progress = Progress::default();
+            assert_eq!(skips.hides(&movie, &progress), None, "no mission came before it");
+            progress.see(Some(row));
+            assert_eq!(skips.hides(&movie, &progress), Some(Hidden::Movie), "{row}");
+            assert_eq!(off.hides(&movie, &progress), None);
+        }
     }
 
     #[test]

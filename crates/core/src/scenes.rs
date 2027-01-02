@@ -2,7 +2,7 @@
 //! 10000020.
 
 use crate::config::Config;
-use crate::progress::{Film, Progress};
+use crate::progress::Progress;
 
 /// The scene that is playing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,19 +23,18 @@ pub enum Kind {
     Startup,
     /// Another one that belongs to no mission in particular.
     Shared,
-    /// A part of the story, at the start of a mission or in the middle of it.
+    /// A part of the story, at the start of a mission, in the middle of it, or after it. Endings too.
     Story,
 }
 
-/// What a scene that has just started is, if it can be told, and no ending could be among its kind.
+/// What a scene that has just started is, if it can be told.
 pub fn kind(number: i32, progress: &Progress) -> Option<Kind> {
-    let ending = progress.could_be_ending(Film::Scene);
     match number / 10_000 {
         10 => Some(Kind::Launch),
         20 => Some(Kind::Startup),
-        // Not all of these are known, so none is skipped where an ending could be among them.
-        21..=25 => (!ending).then_some(Kind::Shared),
-        50 | 100.. => (progress.story().is_some() && !ending).then_some(Kind::Story),
+        21..=25 => Some(Kind::Shared),
+        // Not all of these are known. The game is asked about each, so it can still refuse.
+        26.. => progress.in_story().then_some(Kind::Story),
         _ => None,
     }
 }
@@ -95,7 +94,6 @@ mod tests {
 
     fn after(row: i32) -> Progress {
         let mut progress = Progress::default();
-        progress.opened("01_GarageTerminal");
         progress.see(Some(row));
         progress
     }
@@ -116,18 +114,19 @@ mod tests {
     }
 
     #[test]
-    fn leaves_what_could_be_an_ending() {
+    fn knows_endings_as_story() {
         let mut progress = after(6010);
         assert_eq!(kind(30_000_030, &progress), Some(Kind::Story), "before the results");
         progress.opened("02_MissionResult");
-        // The game forgets the mission, then it cannot be read, and then there is none again.
-        for row in [Some(6010), Some(-1), Some(9001), None, Some(-1)] {
+        // The game forgets the mission, and then it cannot be read.
+        for row in [Some(6010), Some(-1), Some(9001), None] {
             progress.see(row);
-            for number in [210_001, 500_000, 60_100_010] {
-                assert_eq!(kind(number, &progress), None, "{number} {row:?}");
+            for number in [500_000, 900_000, 60_100_010] {
+                assert_eq!(kind(number, &progress), Some(Kind::Story), "{number} {row:?}");
             }
-            assert_eq!(kind(200_011, &progress), Some(Kind::Startup));
         }
+        progress.opened("01_GarageTerminal");
+        assert_eq!(kind(60_100_010, &progress), None);
     }
 
     #[test]

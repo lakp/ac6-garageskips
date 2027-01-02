@@ -41,8 +41,8 @@ They are in `ac6-garageskips.ini`, next to the DLL, and count from the next star
 | | `disable_mission_briefings` | `true` | Skips the briefing that starts by itself when you pick a mission for the first time. You can still watch it from the sortie screen |
 | | `disable_launch_scenes` | `true` | Skips your AC leaving the garage, and the scenes that open arena fights |
 | | `disable_startup_scenes` | `true` | Skips your AC starting up at the beginning of missions, arena fights and training |
-| | `disable_mission_scenes` | `true` | Skips the story scenes in missions, but never an ending |
-| | `disable_story_movies` | `true` | Skips the movies after some missions. Endings always play |
+| | `disable_mission_scenes` | `true` | Skips the story scenes in missions, and the endings |
+| | `disable_story_movies` | `true` | Skips the movies after some missions, and the endings |
 | `[rewards]` | `disable_emblem_notifications` | `true` | Hides the large popups for emblems. You get them all the same |
 | | `disable_blueprint_notifications` | `true` | The same for blueprints (AC data) |
 | | `disable_ost_notifications` | `true` | The same for OST chips |

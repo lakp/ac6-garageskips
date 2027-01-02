@@ -115,7 +115,7 @@ pub fn main() {
     show_kind(black_box(&REWARD), 0, 5, window, hides);
     show_kind(black_box(&REWARD), 0, 6, window, false);
     show(black_box(&DATA_LOG), 0, window, hides);
-    // Nothing tells which mission it follows, so it could be an ending.
+    // It follows no mission.
     show(black_box(&MOVIE), 2000, window, false);
     let startup = if hides { Played::Never } else { Played::ToTheEnd };
     assert_eq!(play(200_010, false, 20), startup, "the AC starts up");
@@ -123,9 +123,12 @@ pub fn main() {
     start_mission(hides);
     let late = if hides { Played::For(1) } else { Played::ToTheEnd };
     assert_eq!(play(200_011, true, 0), late, "one that is there already");
-    for number in [210_001, 10_000_010] {
-        assert_eq!(play(number, false, 20), Played::ToTheEnd, "it could be an ending");
-    }
+    assert_eq!(play(210_001, false, 20), startup, "one that missions share");
+    assert_eq!(
+        play(10_000_010, false, 20),
+        Played::ToTheEnd,
+        "the story, but in no mission"
+    );
     run_command([226, 2_101_030, 0]);
     run_command([1, 91_000_000, 0]);
     make_step();

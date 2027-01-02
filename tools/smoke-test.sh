@@ -98,7 +98,8 @@ SKIPPED scene 200012 before it appeared
 volume: followed
 SOUND turned on early, some of it was held back: true
 SKIPPED scene 200011
-SCENE 210001 in mission None: None
+SCENE 210001 in mission None: Some(Shared)
+SKIPPED scene 210001 before it appeared
 SCENE 10000010 in mission None: None'
 expect "$dir/record/ac6-garageskips.log" <<WANT
 $hooked

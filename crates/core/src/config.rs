@@ -11,9 +11,9 @@ pub struct Config {
     pub disable_launch_scenes: bool,
     /// The AC starts up at the beginning of a sortie.
     pub disable_startup_scenes: bool,
-    /// Those of the story. Never the endings.
+    /// Those of the story, with the endings.
     pub disable_mission_scenes: bool,
-    /// Never the endings.
+    /// With the endings.
     pub disable_story_movies: bool,
     pub disable_emblem_notifications: bool,
     pub disable_blueprint_notifications: bool,
