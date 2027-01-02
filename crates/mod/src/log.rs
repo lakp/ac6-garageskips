@@ -1,4 +1,4 @@
-//! `ac6-garageskips.log`, next to the DLL. The previous session's files are kept once.
+//! `ac6-garageskips.log`, next to the DLL. Each session overwrites the files of the one before.
 
 use garageskips_core::sync::lock;
 use std::fs::File;
@@ -18,12 +18,10 @@ pub fn open(dir: &Path) {
     }
 }
 
-/// Creates an empty file next to the DLL, and renames the one of the previous session.
+/// Creates an empty file next to the DLL, in place of the one of the session before.
 pub fn create(ending: &str) -> std::io::Result<File> {
     let dir = DIR.get().ok_or(std::io::ErrorKind::NotFound)?;
-    let path = dir.join(format!("ac6-garageskips.{ending}"));
-    let _ = std::fs::rename(&path, dir.join(format!("ac6-garageskips.previous.{ending}")));
-    File::create(path)
+    File::create(dir.join(format!("ac6-garageskips.{ending}")))
 }
 
 /// Writes one line straight to disk, so nothing is lost if the game crashes.

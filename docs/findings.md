@@ -433,8 +433,8 @@ Not recorded yet:
 
 ## Finding out more
 
-- With `write_log = true`, the mod writes these files next to the DLL. Those of the session before are kept with `previous` in their
-  names. They contain parts of the game, so they are never committed or published, only what they show is written down here.
+- With `write_log = true`, the mod writes these files next to the DLL. Each session overwrites those of the
+  one before. They contain parts of the game, so they are never committed or published, only what they show is written down here.
 
   | File | Holds |
   |---|---|
