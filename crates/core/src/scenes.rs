@@ -21,6 +21,8 @@ pub enum Kind {
     Launch,
     /// It starts up at the beginning of a sortie.
     Startup,
+    /// An arena fight opens. Its music starts with this, so it has to appear.
+    Arena,
     /// Another one that belongs to no mission in particular.
     Shared,
     /// A part of the story, at the start of a mission, in the middle of it, or after it.
@@ -34,6 +36,7 @@ pub fn kind(number: i32, progress: &Progress) -> Option<Kind> {
     match number / 10_000 {
         10 => Some(Kind::Launch),
         20 => Some(Kind::Startup),
+        23 | 24 => Some(Kind::Arena),
         21..=25 => Some(Kind::Shared),
         // Not all of these are known.
         26.. if progress.in_finale() => Some(Kind::Finale),
@@ -45,7 +48,7 @@ pub fn kind(number: i32, progress: &Progress) -> Option<Kind> {
 impl Kind {
     pub fn is_wanted(self, config: &Config) -> bool {
         match self {
-            Self::Launch | Self::Shared => config.disable_launch_scenes,
+            Self::Launch | Self::Arena | Self::Shared => config.disable_launch_scenes,
             Self::Startup => config.disable_startup_scenes,
             Self::Story | Self::Finale => config.disable_mission_scenes,
         }
@@ -60,7 +63,7 @@ pub enum Action {
         /// Turn the sound on too: the game would do that only once the scene or the world appears, and voices start before.
         sound: bool,
     },
-    /// Ask the game, which agrees only if the player may skip it. There may be a reason for that in the story.
+    /// Ask the game, which agrees only if the player may skip it. There may be a reason for that.
     Ask,
 }
 
@@ -79,8 +82,8 @@ impl Skip {
     pub fn next(&mut self, scene: &Scene) -> Option<Action> {
         let action = match self.0? {
             // The game cannot tell before that whether the player may skip it.
-            Kind::Story | Kind::Finale if !scene.on_screen => return None,
-            Kind::Story => Action::Ask,
+            Kind::Arena | Kind::Story | Kind::Finale if !scene.on_screen => return None,
+            Kind::Arena | Kind::Story => Action::Ask,
             Kind::Startup => Action::End {
                 sound: !scene.on_screen,
             },
@@ -107,6 +110,8 @@ mod tests {
             (100_000, Some(Kind::Launch)),
             (200_011, Some(Kind::Startup)),
             (210_001, Some(Kind::Shared)),
+            (230_000, Some(Kind::Arena)),
+            (240_500, Some(Kind::Arena)),
             (250_020, Some(Kind::Shared)),
             (0, None),
             (-1, None),
@@ -166,10 +171,17 @@ mod tests {
             disable_mission_scenes: true,
             ..none.clone()
         };
-        let all = [Kind::Launch, Kind::Startup, Kind::Shared, Kind::Story, Kind::Finale];
+        let all = [
+            Kind::Launch,
+            Kind::Startup,
+            Kind::Arena,
+            Kind::Shared,
+            Kind::Story,
+            Kind::Finale,
+        ];
         for (config, expected) in [
             (&none, &[][..]),
-            (&launch, &[Kind::Launch, Kind::Shared]),
+            (&launch, &[Kind::Launch, Kind::Arena, Kind::Shared]),
             (&startup, &[Kind::Startup]),
             (&story, &[Kind::Story, Kind::Finale]),
             (&Config::default(), &all),
@@ -207,11 +219,13 @@ mod tests {
     }
 
     #[test]
-    fn asks_about_the_story_once_the_game_can_tell() {
-        let mut skip = Skip::new(Some(Kind::Story));
-        assert_eq!(skip.next(&READY), None);
-        assert_eq!(skip.next(&SHOWN), Some(Action::Ask), "as soon as it appears");
-        assert_eq!(skip.next(&SHOWN), None, "the answer stays the same");
+    fn asks_once_the_game_can_tell() {
+        for kind in [Kind::Arena, Kind::Story] {
+            let mut skip = Skip::new(Some(kind));
+            assert_eq!(skip.next(&READY), None, "{kind:?}");
+            assert_eq!(skip.next(&SHOWN), Some(Action::Ask), "as soon as it appears");
+            assert_eq!(skip.next(&SHOWN), None, "the answer stays the same");
+        }
     }
 
     #[test]
