@@ -131,6 +131,13 @@ mod host {
         "ret",
         "call give_fixed",
         ".seh_endproc",
+        // Where ac6-roguelike looks for the function that makes popups. Nothing runs this.
+        ".p2align 4",
+        ".byte 0x48, 0x8D, 0x54, 0x24, 0x30, 0x48, 0x8B, 0x4B, 0x08",
+        "call give_fixed",
+        ".byte 0x4C, 0x8D, 0x44, 0x24, 0x30, 0x48, 0x8B, 0x13, 0x48, 0x8B, 0xCF",
+        "call create_step",
+        "ret",
         // extern "system" fn(row): reads which scenes and movies a mission has.
         ".p2align 4",
         ".globl read_mission",
@@ -318,9 +325,11 @@ mod host {
         step[0x130 / 8] = window.as_ptr() as u64;
         let mut status = 0;
         let mut seen = Vec::new();
+        // ac6-roguelike reads the time of each frame.
+        let clock = [0u64; 8];
         for _ in 0..4 {
             // SAFETY: a step as `on_run` expects it.
-            let out = unsafe { run_window(step.as_mut_ptr(), &mut status, null()) };
+            let out = unsafe { run_window(step.as_mut_ptr(), &mut status, clock.as_ptr()) };
             assert_eq!(out, &raw mut status, "the result must be passed on");
             seen.push(status);
         }
@@ -331,7 +340,7 @@ mod host {
     /// Does nothing if the DLL is not to record: with "off" and "both" as the argument.
     fn wait_until_ready(mode: &str) {
         let log = || std::fs::read_to_string("ac6-garageskips.log").unwrap_or_default();
-        if mode != "record" {
+        if mode == "off" {
             return sleep(Duration::from_secs(8));
         }
         for _ in 0..300 {

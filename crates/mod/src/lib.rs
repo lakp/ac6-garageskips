@@ -70,11 +70,10 @@ fn run() {
     while !app::has_window() && start.elapsed() < WINDOW {
         std::thread::sleep(Duration::from_millis(250));
     }
-    std::thread::sleep(DELAY);
-    // Both change the same functions, and this version cannot share them yet.
-    if app::has_library("ac6_roguelike.dll") {
-        log!("ERROR: nothing is recorded, this test version does not work together with ac6-roguelike");
-        return;
+    // ac6-roguelike waits this long too, before it changes the functions. Next to it, they have to be found now.
+    let shared = app::has_library("ac6_roguelike.dll");
+    if !shared {
+        std::thread::sleep(DELAY);
     }
-    recorder::run(&module, version == TESTED);
+    recorder::run(&module, version == TESTED, shared);
 }

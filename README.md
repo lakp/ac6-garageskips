@@ -22,7 +22,21 @@ Linux.
    me3 launch -p ac6-garageskips.me3
    ```
 
-Version 0.1 does not work together with ac6-roguelike. If both are loaded, it records nothing.
+### Together with ac6-roguelike
+
+Its testing keys help with the recordings, and it keeps its own save, so your normal one stays as it is.
+
+1. Copy `ac6_garageskips.dll` and `ac6-garageskips.ini` into the folder of ac6-roguelike.
+2. Add these lines to the end of `ac6-roguelike.me3`:
+
+   ```toml
+   [[natives]]
+   path = 'ac6_garageskips.dll'
+   ```
+
+3. In `ac6-roguelike.ini`, set `keys = true` for the testing keys (F2 wins the current mission) and `lock_menus = false` to open mission
+   replay and the shop.
+4. Launch `ac6-roguelike.me3` as usual.
 
 ## Settings
 

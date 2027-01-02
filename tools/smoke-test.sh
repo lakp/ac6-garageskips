@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Needs wine, xvfb and x86_64-w64-mingw32-gcc. Loads the DLL into a stand-in for the game under Wine, in three ways, and
-# checks what it writes. Also runs the tests that need Windows.
+# Needs wine, xvfb and x86_64-w64-mingw32-gcc. Loads the DLL into a stand-in for the game under Wine, in several ways, and
+# checks what it writes. With ROGUELIKE_DLL set to a build of ac6-roguelike, one way is next to that.
+# Also runs the tests that need Windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 target=x86_64-pc-windows-gnu
 out="target/$target/release"
 dir=$(mktemp -d)
-modes=(record off both)
+modes=(record off)
+if [ -n "${ROGUELIKE_DLL:-}" ]; then
+    modes+=(both)
+fi
 # A minimal environment: some variables make Wine 9.0 abort before running anything.
 clean=(env -i HOME="$HOME" PATH="$PATH" WINEDEBUG=-all)
 stop() {
@@ -26,8 +30,9 @@ for mode in "${modes[@]}"; do
     cp "$out"/{ac6_garageskips.dll,smoke-host.exe} dist/ac6-garageskips.ini "$dir/$mode"
 done
 sed -i 's/^write_log = true/write_log = false/' "$dir/off/ac6-garageskips.ini"
-# Only its name matters.
-echo 'int nothing(void) { return 0; }' | x86_64-w64-mingw32-gcc -shared -x c - -o "$dir/both/ac6_roguelike.dll"
+if [ -n "${ROGUELIKE_DLL:-}" ]; then
+    cp "$ROGUELIKE_DLL" "$dir/both/ac6_roguelike.dll"
+fi
 # Each has a display and a Wine of its own, so they can run side by side.
 for mode in "${modes[@]}"; do
     (cd "$dir/$mode" && "${clean[@]}" WINEPREFIX="$dir/wine-$mode" timeout 120 xvfb-run -a wine smoke-host.exe "$mode") &
@@ -44,15 +49,15 @@ fail() {
 }
 for job in "${jobs[@]}"; do wait "$job" || fail "a program failed"; done
 
-log="$dir/record/ac6-garageskips.log"
-cat "$log"
-if grep -q PANIC "$log"; then fail "PANIC in the log"; fi
-while IFS= read -r want; do
-    grep -qF -- "$want" "$log" || fail "MISSING: $want"
-done <<'WANT'
-WARNING: this version of the game was not tested
-RunWindow: +
-menu steps: observed
+# Checks that a log has each of the lines on standard input.
+expect() {
+    cat "$1"
+    if grep -q PANIC "$1"; then fail "PANIC in $1"; fi
+    while IFS= read -r want; do
+        grep -qF -- "$want" "$1" || fail "MISSING in $1: $want"
+    done
+}
+hooked='RunWindow: +
 windows: observed
 commands: observed
 --- ready
@@ -60,7 +65,11 @@ WINDOW 02_GotReward opened by step
 WINDOW 02_GotReward closed by step
 WINDOW 02_Equip opened by step
 COMMAND 226 [2101030, 0]
-COMMAND 1 [91000000, 0]
+COMMAND 1 [91000000, 0]'
+expect "$dir/record/ac6-garageskips.log" <<WANT
+$hooked
+WARNING: this version of the game was not tested
+menu steps: observed
 STEP 4d made by
 objects 0, 02_GotReward step
 02_GotReward
@@ -70,7 +79,19 @@ WANT
 grep -qE '^[0-9a-f]+ 0fb641200fb65121' "$dir/record/ac6-garageskips.code.txt" || fail "MISSING: saved code"
 [ -s "$dir/record/ac6-garageskips.objects.txt" ] || fail "MISSING: saved objects"
 if compgen -G "$dir/off/*.log" > /dev/null; then fail "WRONG: a log, although it is turned off"; fi
-grep -q 'does not work together with ac6-roguelike' "$dir/both/ac6-garageskips.log" || fail "MISSING: other mod found"
-if grep -q 'observed' "$dir/both/ac6-garageskips.log"; then fail "WRONG: hooks next to ac6-roguelike"; fi
+if [ -n "${ROGUELIKE_DLL:-}" ]; then
+    expect "$dir/both/ac6-garageskips.log" <<WANT
+$hooked
+ac6-roguelike is ready, adding to its changes
+WANT
+    # Its hooks have to be there too. The build for players only reports what went wrong.
+    other="$dir/both/ac6-roguelike.log"
+    expect "$other" <<'WANT'
+--- ready
+WANT
+    if grep -E 'ERROR: (popup|fixed parts|GiveFixedPart)|was undone' "$other"; then fail "WRONG: ac6-roguelike failed"; fi
+else
+    echo "not tested next to ac6-roguelike: ROGUELIKE_DLL is not set"
+fi
 [ "$status" = 0 ] && echo "smoke test passed"
 exit "$status"
