@@ -5,6 +5,7 @@ use crate::module::GameModule;
 use crate::process::Process;
 use garageskips_core::memory::Memory;
 use garageskips_core::scenes::Scene;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 /// Where the pointer to the player for scenes is.
 pub const SCENE_PLAYER: &str = "ScenePlayer";
@@ -134,6 +135,19 @@ impl Player {
     fn object(&self, pointer: u64) -> Option<u64> {
         let object = Process.ptr(pointer)?;
         self.module.contains(Process.ptr(object)?).then_some(object)
+    }
+
+    /// Has the game skip a scene that is getting ready, whether the player may or not. The game still covers the screen
+    /// then, and ends the scene instead of showing it. Returns whether there is one.
+    ///
+    /// # Safety
+    /// Has to be called on the game's thread.
+    pub unsafe fn cancel(&self) -> bool {
+        let Some(manager) = self.manager() else { return false };
+        // SAFETY: the game's own object, which was there a moment ago. Its own function for skipping sets the same flag, but
+        // only once the scene is on the screen.
+        unsafe { AtomicI32::from_ptr((manager + FLAGS) as *mut i32) }.fetch_or(SKIPPED, Ordering::Relaxed);
+        true
     }
 
     /// Has the game skip what is playing, and returns whether it will. With `force` also if the player may not.

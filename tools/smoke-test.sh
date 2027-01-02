@@ -89,9 +89,10 @@ HIDDEN 02_GotReward OstChips
 HIDDEN 02_GotReward LoghuntRank
 HIDDEN 02_ArchiveDialog DataLog
 SCENE 200010 in mission None: Some(Arrival)
-SKIPPED scene 200010
+SKIPPED scene 200010 before it appeared
 SCENE 200010 is over
-SKIPPED scene 200012
+SKIPPED scene 200012 before it appeared
+SKIPPED scene 200011
 SCENE 210001 in mission None: None
 SCENE 10000010 in mission None: None'
 expect "$dir/record/ac6-garageskips.log" <<WANT

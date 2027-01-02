@@ -93,15 +93,24 @@ impl Session {
             log!("SCENE {} in mission {mission:?}: {kind:?}", scene.number);
             Skip::new(scene.number, kind.filter(|kind| kind.is_wanted(config)))
         }));
-        // Nobody sees it yet while the game is loading, and a scene that ends then may be too early for the game.
-        if progress.is_loading() || !skip.is_due(&scene, now) {
+        if scene.on_screen && !skip.shown {
+            skip.shown = true;
+            log!("SCENE {} is on the screen", scene.number);
+        }
+        if !skip.is_due(&scene, now) {
+            return;
+        }
+        if !scene.on_screen {
+            // SAFETY: on the game's thread.
+            if unsafe { player.cancel() } {
+                log!("SKIPPED scene {} before it appeared", scene.number);
+            }
             return;
         }
         let force = skip.kind.is_some_and(Kind::is_forced);
         // SAFETY: on the game's thread, and the scene is on the screen.
         if unsafe { player.skip(force) } {
             log!("SKIPPED scene {}", scene.number);
-            skip.agreed();
         } else if skip.is_over() {
             log!("the game does not let scene {} be skipped", scene.number);
         }
@@ -153,20 +162,20 @@ impl Handler for Session {
 
     fn changed(&mut self, event: &Event) {
         match event {
-            Event::Opened { name, step, window, .. } => {
+            Event::Opened { name, window, .. } => {
                 let mission = mission();
                 if matches!(&name[..], "02_MissionResult" | "01_Movie") {
                     log!("MISSION {mission:?} when {name} opened");
                 }
                 self.progress.see(mission);
-                self.progress.opened(name, *step);
+                self.progress.opened(name);
                 self.skips.opened(name, *window);
                 if name.starts_with("01_Movie") {
                     // This one is to be seen.
                     self.movie = None;
                 }
             }
-            Event::Closed { step, .. } => self.progress.closed(*step),
+            Event::Closed { .. } => {}
         }
         if let Some(record) = &mut self.record {
             record(event);

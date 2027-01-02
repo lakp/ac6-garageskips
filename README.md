@@ -40,7 +40,7 @@ They are in `ac6-garageskips.ini`, next to the DLL, and count from the next star
 | | `disable_tutorials` | `true` | Hides all tutorials, in menus, missions and training |
 | | `disable_mission_briefings` | `true` | Skips the briefing that starts by itself when you pick a mission for the first time. You can still watch it from the sortie screen |
 | | `disable_launch_and_return_scenes` | `true` | Skips the scenes when you leave the garage, arrive in a mission or return |
-| | `disable_mission_scenes` | `true` | Skips the story scenes in missions. They all play in missions that can lead to an ending |
+| | `disable_mission_scenes` | `true` | Skips the story scenes in missions, but never an ending |
 | | `disable_story_movies` | `true` | Skips the movies after some missions. Endings always play |
 | `[rewards]` | `disable_emblem_notifications` | `true` | Hides the large popups for emblems. You get them all the same |
 | | `disable_blueprint_notifications` | `true` | The same for blueprints (AC data) |

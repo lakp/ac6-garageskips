@@ -1,12 +1,7 @@
-//! Follows which mission the player is in, and whether the game is loading, by the windows that open and close.
+//! Follows which mission the player is in, by the windows that open.
 
-/// Windows that show that a map is being loaded.
-const LOADING: [&str; 4] = [
-    "02_903_NowLoading2",
-    "02_904_NowLoading3",
-    "02_NowLoading_Sortie",
-    "04_NowLoading",
-];
+/// What comes after a mission, and before an ending.
+const RESULTS: &str = "02_MissionResult";
 /// Windows that mean no mission is going on, and none has just ended.
 const ELSEWHERE: [&str; 3] = ["01_GarageTerminal", "01_GarageTopMenu", "05_000_Title"];
 
@@ -25,42 +20,37 @@ enum Mission {
 #[derive(Debug, Default)]
 pub struct Progress {
     mission: Mission,
-    /// The step of the window that is open while loading.
-    loading: Option<u64>,
+    /// The results of the mission have been shown.
+    results: bool,
 }
 
 impl Progress {
     /// Has to be called often with the row of the current mission as the game has it, or `None` if it cannot be read.
     pub fn see(&mut self, row: Option<i32>) {
-        match row {
-            Some(row @ 2000..9000) => self.mission = Mission::Story(row),
+        let mission = match row {
+            Some(row @ 2000..9000) => Mission::Story(row),
             // The game may forget the mission before what follows it comes.
-            Some(_) => {}
-            None => self.mission = Mission::Unknown,
+            Some(_) => return,
+            None => Mission::Unknown,
+        };
+        if mission != self.mission {
+            *self = Self {
+                mission,
+                results: false,
+            };
         }
     }
 
-    /// Has to be called for each window that has opened, with its step, after [`Progress::see`].
-    pub fn opened(&mut self, name: &str, step: u64) {
+    /// Has to be called for each window that has opened, after [`Progress::see`].
+    pub fn opened(&mut self, name: &str) {
         if ELSEWHERE.contains(&name) {
             *self = Self {
                 mission: Mission::None,
-                loading: None,
+                results: false,
             };
-        } else if LOADING.contains(&name) {
-            self.loading = Some(step);
+        } else if name == RESULTS {
+            self.results = true;
         }
-    }
-
-    /// Has to be called for each window that has closed.
-    pub fn closed(&mut self, step: u64) {
-        if self.loading == Some(step) {
-            self.loading = None;
-        }
-    }
-
-    pub fn is_loading(&self) -> bool {
-        self.loading.is_some()
     }
 
     /// The mission of the story that is going on or has just ended, unless an ending may follow it.
@@ -76,6 +66,15 @@ impl Progress {
     pub fn may_end(&self) -> bool {
         matches!(self.mission, Mission::Unknown | Mission::Story(6000..7000))
     }
+    /// Whether the scene that is playing could be an ending. Those come after the results.
+    pub fn is_at_end(&self) -> bool {
+        self.may_end() && (self.results || self.mission == Mission::Unknown)
+    }
+
+    /// Whether a mission of the story is going on or has just ended.
+    pub fn is_in_story(&self) -> bool {
+        matches!(self.mission, Mission::Story(_))
+    }
 }
 
 #[cfg(test)]
@@ -87,21 +86,21 @@ mod tests {
         let mut p = Progress::default();
         assert_eq!((p.story(), p.may_end()), (None, true), "nothing is known yet");
         p.see(Some(9001));
-        p.opened("01_GarageTerminal", 1);
+        p.opened("01_GarageTerminal");
         assert_eq!((p.story(), p.may_end()), (None, false), "in the garage");
         p.see(Some(2010));
-        p.opened("02_MissionResult", 1);
+        p.opened("02_MissionResult");
         for forgotten in [-1, 9001] {
             p.see(Some(forgotten));
             assert_eq!((p.story(), p.may_end()), (Some(2010), false), "{forgotten}");
         }
         for row in [6000, 6010, 6020] {
             p.see(Some(row));
-            p.opened("02_MissionResult", 1);
+            p.opened("02_MissionResult");
             p.see(Some(-1));
             assert_eq!((p.story(), p.may_end()), (None, true), "{row}");
         }
-        p.opened("05_000_Title", 1);
+        p.opened("05_000_Title");
         assert!(!p.may_end());
         p.see(None);
         p.see(Some(-1));
@@ -109,18 +108,23 @@ mod tests {
     }
 
     #[test]
-    fn knows_when_the_game_is_loading() {
+    fn an_ending_follows_the_results() {
         let mut p = Progress::default();
-        assert!(!p.is_loading());
-        p.opened("02_904_NowLoading3", 7);
-        p.closed(8);
-        assert!(p.is_loading(), "another window closed");
-        p.opened("01_000_FE", 9);
-        assert!(p.is_loading());
-        p.closed(7);
-        assert!(!p.is_loading());
-        p.opened("02_903_NowLoading2", 7);
-        p.opened("01_GarageTerminal", 8);
-        assert!(!p.is_loading(), "the garage is there");
+        assert!(p.is_at_end(), "nothing is known yet");
+        p.see(Some(6020));
+        assert!(p.is_in_story() && !p.is_at_end(), "still in the mission");
+        p.opened("02_MissionResult");
+        for row in [Some(6020), Some(-1), Some(9001)] {
+            p.see(row);
+            assert!(p.is_at_end(), "{row:?}");
+        }
+        p.see(Some(6010));
+        assert!(!p.is_at_end(), "another mission");
+        p.opened("02_MissionResult");
+        p.opened("01_GarageTopMenu");
+        assert!(!p.is_at_end() && !p.is_in_story());
+        p.see(Some(2010));
+        p.opened("02_MissionResult");
+        assert!(!p.is_at_end(), "no ending follows this one");
     }
 }

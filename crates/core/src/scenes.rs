@@ -8,7 +8,7 @@ use crate::progress::Progress;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scene {
     pub number: i32,
-    /// Before that it is only getting ready.
+    /// Before that it is only getting ready, and the game covers the screen.
     pub on_screen: bool,
     /// It was skipped already, by the player or the mod.
     pub skipped: bool,
@@ -33,8 +33,8 @@ pub fn kind(number: i32, progress: &Progress) -> Option<Kind> {
         10 => Some(Kind::Launch),
         20 => Some(Kind::Arrival),
         // Not all of these are known, so none is skipped where an ending could be among them.
-        21..=25 => (!progress.may_end()).then_some(Kind::Shared),
-        50 | 100.. => progress.story().map(|_| Kind::Story),
+        21..=25 => (!progress.is_at_end()).then_some(Kind::Shared),
+        50 | 100.. => (progress.is_in_story() && !progress.is_at_end()).then_some(Kind::Story),
         _ => None,
     }
 }
@@ -54,8 +54,8 @@ impl Kind {
 }
 
 /// How long to wait before asking again, in milliseconds, and how often to ask.
-const AGAIN: u64 = 250;
-const TRIES: u32 = 20;
+const AGAIN: u64 = 50;
+const TRIES: u32 = 100;
 
 /// Times the skipping of one scene.
 #[derive(Debug)]
@@ -63,6 +63,8 @@ pub struct Skip {
     pub number: i32,
     /// If it is to be skipped at all.
     pub kind: Option<Kind>,
+    /// It has been on the screen.
+    pub shown: bool,
     next: u64,
     left: u32,
 }
@@ -73,24 +75,22 @@ impl Skip {
         Self {
             number,
             kind,
+            shown: false,
             next: 0,
             left,
         }
     }
 
-    /// Whether to ask the game now. `scene` is this one, as it is at the moment.
+    /// Whether to ask the game now. `scene` is this one, as it is at the moment. One that is skipped in any case need not
+    /// appear first.
     pub fn is_due(&mut self, scene: &Scene, now: u64) -> bool {
-        let due = scene.on_screen && !scene.skipped && self.left > 0 && now >= self.next;
+        let forced = self.kind.is_some_and(Kind::is_forced);
+        let due = (scene.on_screen || forced) && !scene.skipped && self.left > 0 && now >= self.next;
         if due {
             self.next = now + AGAIN;
             self.left -= 1;
         }
         due
-    }
-
-    /// Has to be called once the game has agreed.
-    pub fn agreed(&mut self) {
-        self.left = 0;
     }
 
     /// Whether it will not be asked about again.
@@ -105,7 +105,7 @@ mod tests {
 
     fn after(row: i32) -> Progress {
         let mut progress = Progress::default();
-        progress.opened("01_GarageTerminal", 1);
+        progress.opened("01_GarageTerminal");
         progress.see(Some(row));
         progress
     }
@@ -128,6 +128,8 @@ mod tests {
     #[test]
     fn leaves_what_could_be_an_ending() {
         let mut progress = after(6010);
+        assert_eq!(kind(30_000_030, &progress), Some(Kind::Story), "before the results");
+        progress.opened("02_MissionResult");
         // The game forgets the mission, then it cannot be read, and then there is none again.
         for row in [Some(6010), Some(-1), Some(9001), None, Some(-1)] {
             progress.see(row);
@@ -140,7 +142,12 @@ mod tests {
 
     #[test]
     fn knows_the_story_of_missions_only() {
-        for (row, expected) in [(2010, Some(Kind::Story)), (9100, None), (9001, None), (6000, None)] {
+        for (row, expected) in [
+            (2010, Some(Kind::Story)),
+            (6000, Some(Kind::Story)),
+            (9100, None),
+            (9001, None),
+        ] {
             for number in [500_000, 10_000_020, 41_100_000] {
                 assert_eq!(kind(number, &after(row)), expected, "{number} {row}");
             }
@@ -176,29 +183,34 @@ mod tests {
         times.filter(|now| skip.is_due(&scene, *now)).collect()
     }
 
+    const HIDDEN: Scene = Scene {
+        on_screen: false,
+        ..SCENE
+    };
+
     #[test]
     fn asks_until_the_game_agrees() {
         let mut skip = Skip::new(SCENE.number, Some(Kind::Launch));
-        let hidden = Scene {
-            on_screen: false,
-            ..SCENE
-        };
-        assert!(asked(&mut skip, hidden).is_empty(), "it is only getting ready");
+        assert!(skip.is_due(&HIDDEN, 1_000), "before it appears");
+        assert!(!skip.is_due(&SCENE, 1_040), "asked a moment ago");
+        assert!(skip.is_due(&SCENE, 1_050), "the game forgot it");
+        let skipped = Scene { skipped: true, ..SCENE };
+        assert!(asked(&mut skip, skipped).is_empty());
+    }
+
+    #[test]
+    fn waits_until_the_game_can_tell_if_the_player_may_skip() {
+        let mut skip = Skip::new(SCENE.number, Some(Kind::Story));
+        assert!(asked(&mut skip, HIDDEN).is_empty());
         assert!(skip.is_due(&SCENE, 1_000), "as soon as it appears");
-        assert!(!skip.is_due(&SCENE, 1_200), "asked a moment ago");
-        assert!(skip.is_due(&SCENE, 1_250) && !skip.is_over());
-        skip.agreed();
-        assert!(skip.is_over() && asked(&mut skip, SCENE).is_empty());
     }
 
     #[test]
     fn gives_up() {
         let mut skip = Skip::new(SCENE.number, Some(Kind::Launch));
         let times = asked(&mut skip, SCENE);
-        assert_eq!((times.len(), times[0], times[1]), (20, 1_000, 1_250));
+        assert_eq!((times.len(), times[0], times[1]), (100, 1_000, 1_050));
         assert!(skip.is_over());
         assert!(asked(&mut Skip::new(SCENE.number, None), SCENE).is_empty());
-        let skipped = Scene { skipped: true, ..SCENE };
-        assert!(asked(&mut Skip::new(SCENE.number, Some(Kind::Launch)), skipped).is_empty());
     }
 }

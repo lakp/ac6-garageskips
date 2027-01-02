@@ -265,9 +265,23 @@ What follows is in the manager's work for each frame, +0x11f2e60. *Read:*
 2. While it is on the screen, it keeps that fade clear.
 3. With the flag 0x1000, it fades to black over half a second instead. Once the fade is as dark as it can be, it ends the scene.
 
-+0x12d72c0 sets a fade at once. So the mod asks for the skip and sets the fade to black right away, and the game ends the scene the
-next time it looks. The scene still gets ready first, for about a second, in which it loads. 0.4 waited half a second and then let the game fade, which
-took a second more.
+So if the flag is set while the scene still gets ready, the cover of 1 is taken for the black of 3, and the scene ends before anything of it
+can be seen. Since 0.5.2 the mod sets the flag itself as soon as it sees a launch, an arrival or a shared scene, as the game's function only does
+so once the scene is on the screen. Getting ready takes about a second, which stays.
+
+For scenes of the story the mod waits until they are on the screen, because the game's function looks at the scene's data to tell
+whether the player may skip it, and these may not be there earlier. It then sets the fade to black with +0x12d72c0, which works at once, and the
+game ends the scene the next time it looks.
+
+**Scenes show before the loading screen has closed.** The windows for loading only close once they have faded out. Scenes start about 1.2 seconds
+before that, and a player saw them through the fade 0.1 seconds and more before the window was gone. *Seen* in session 10. So up to 0.5.1, which waited for the
+window, a part of each scene could be seen. +0x126e930 decides when to show the world, which is the fade number 2. *Read:*
+
+- While the fade 3 is black, it waits.
+- If a scene is on the screen, it shows the world at once.
+- If there is none, it fades in for half a second.
+
+So a scene that ends before it appears leads to the last of these.
 
 **Keeping a scene from starting** is something the game can do too: +0x11f1340 makes scenes, and leaves one out if the manager's flag
 0x80000 is set and the scene's row in a table has a byte at +0x28. That is most likely `isRetryPlayCancel` in `CutsceneMapIdParam`, for a retry
@@ -278,16 +292,22 @@ game's own list tells where that is fine.
 |---|---|---|
 | 100000 | Leaving the garage. *Documented by momotori01* | Skips it |
 | 200000 to 200012 | The AC arrives for a sortie, also for an AC test. *Documented by momotori01* | Skips them |
-| 210000 to 250020 | Shared by missions too. 230000, 240000 and 240500 start an arena fight, before 200010. 250020 came at the end of one, before the results. *Seen* | Skips them, but not in or after a mission that has an ending, nor if the mission cannot be told |
+| 210000 to 250020 | Shared by missions too. 230000, 240000 and 240500 start an arena fight, before 200010. 250020 came at the end of one, before the results. *Seen* | Skips them, but not after the results of a mission that has an ending, nor if the mission cannot be told |
 | 500000, 500010 | `s00_50`. 500000 came in the middle of mission 4030. *Seen* | Skips them like those of the story |
-| From 3200010 | Scenes of the story: 10000020 opens Illegal Entry and 10000010 is in the middle of it. In mission 4030 these are 41100030, and 41100000 and 41100010. *Seen* | Skips them in missions of the story that have no ending |
+| From 3200010 | Scenes of the story: 10000020 opens Illegal Entry and 10000010 is in the middle of it. In mission 4030 these are 41100030, and 41100000 and 41100010. *Seen* | Skips them in missions of the story, but not after the results of one with an ending |
+| 30000000 | Opens Shut Down the Closure Satellites (6000). *Seen* | The same |
+| 30000020, 30000040, 30000030 | Coral Release (6020): at the start, 2 seconds after the arrival, and when it is won, before the results. *Seen* | The same |
 
 200010 (in the first arena fight) and 200012 (in training) did not let the player skip them for 5 seconds, which is all they last. *Seen.*
 The mod forces the skip for all but scenes of the story. For those the game may have a reason.
 
-For a moment the number of a new scene is 0. *Seen.* Scenes that start while the game is loading are skipped when the loading screen closes.
+For a moment the number of a new scene is 0. *Seen.*
 
-The log has each scene with its number, the mission and what the mod takes it for, as `SCENE`, and when it was skipped and when it was over.
+**Endings:** in session 10 mission 6020 was won in mission replay. Nothing came after its results, and the garage followed. So the scenes before the
+results are not the ending. That in the story the endings come after the results, as all movies after missions do, is a *guess*. The mod skips
+no scene from there until the garage.
+
+The log has each scene with its number, the mission and what the mod takes it for, as `SCENE`, when it was on the screen, when it was skipped and when it was over.
 
 ## Windows and steps
 
@@ -334,9 +354,10 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Have the first state of a group lead to its last (0.2) | Works |
 | Lead around the scenes of the garage (0.3) | Works. All 6 places in the script were changed each time |
 | Ask the game to skip a scene, with the function that its key uses (0.4) | Works for some scenes, a second after they appear. The mod took the result of the function for an answer, which it is not |
-| Force the skip, and make the screen black at once (0.5) | Works in the stand-in for the game, not seen in the game yet |
+| Force the skip, and make the screen black at once (0.5) | Works. Scenes are over within 50 ms, but the mod waited for the loading screen to close, and until then they could be seen |
+| Set the flag for skipping before the scene appears (0.5.2) | Works in the stand-in for the game, not seen in the game yet |
 | Hide the window of a movie (0.2 for briefings, 0.3 for others) | The movie plays later, without its window |
-| Stop the movie as well (0.5) | Works in the stand-in for the game, not seen in the game yet |
+| Stop the movie as well (0.5) | Works |
 | Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter. Removed in 0.4.1 |
 
 ## How each setting is to work
@@ -346,14 +367,14 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script end right away, and its [scenes](#scenes-in-the-garage) are left out | Works in the game |
 | `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | Works in the game |
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
-| `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | The window is hidden in the game. Stopping the movie is in 0.5, to be tested |
-| `disable_launch_and_return_scenes` | The game skips the [scene](#real-time-scenes) as soon as it is on the screen, also if the player may not | In 0.5, to be tested in the game |
-| `disable_mission_scenes` | The same for scenes of the story, but only if the player may skip them, and not in missions with an ending | In 0.5, to be tested in the game |
-| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped, unless the mission is one with an ending | The window is hidden in the game. Stopping the movie is in 0.5, to be tested |
+| `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
+| `disable_launch_and_return_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it | Skips them in the game. That nothing of them is seen is in 0.5.2, to be tested |
+| `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them, and not after the results of a mission with an ending | Works in the game. Missions with an ending are in 0.5.2, to be tested |
+| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped, unless the mission is one with an ending | Works in the game |
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |
 | `disable_blueprint_notifications` | The same with the kind 2 | Works in the game |
-| `disable_ost_notifications` | The same with the kind 4 | In 0.5, to be tested in the game |
-| `disable_loghunt_notifications` | The same with the kind 5 | In 0.5.1, to be tested in the game. That the kind is a Loghunt rank is a guess |
+| `disable_ost_notifications` | The same with the kind 4 | Not seen at work yet |
+| `disable_loghunt_notifications` | The same with the kind 5 | Works in the game. That the kind is a Loghunt rank is a guess |
 | `disable_part_notifications` | The same with the kind 1. The part has to be added all the same | Hides them in the game |
 | `disable_data_log_notifications` | The step of [`02_ArchiveDialog`](#data-logs) ends before its window opens | Hides them in the game |
 
@@ -378,10 +399,11 @@ Limits that the settings keep to:
 | 7 | The same | The same again, an arena win with a part, a tutorial by command in the garage |
 | 8 | This mod, 0.2.0, and ac6-roguelike 1.3.0 | The settings for voices, unlock messages and tutorials at work, through all of Illegal Entry and the menus. Data logs |
 | 9 | This mod, 0.4.1, and ac6-roguelike 1.3.0 | Illegal Entry, arena fights, mission 4030 and training with every setting on. Numbers of scenes, movies that play without their window, all kinds of reward popup |
+| 10 | This mod, 0.5.1, and ac6-roguelike 1.3.0 | Scenes of Illegal Entry, missions 2050, 3230, 4000, 2120, 6000 and 6020, arena fights and training. Movies and briefings that stay away |
 
 Not recorded yet:
 
-- [ ] The settings that are new in 0.5
+- [ ] Scenes that end before they appear
 - [ ] The scene of a return, if there is one
 - [ ] Whether a hidden data log is in the archive
 - [ ] An ending

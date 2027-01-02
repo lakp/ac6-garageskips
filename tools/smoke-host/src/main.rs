@@ -427,10 +427,23 @@ mod host {
         unsafe { addr_of!(MOVIE_PLAYER).cast::<u64>().add(MAIN_MOVIE).read_volatile() != 0 }
     }
 
-    /// Plays a scene for a second and a half, while a window is open, and returns whether it was skipped. The player may
-    /// not skip one that is `fixed`.
-    fn play(number: u64, fixed: bool) -> bool {
-        const ON_SCREEN: u64 = 3;
+    /// What became of a scene.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Played {
+        /// It was over before anything of it could be seen.
+        Never,
+        /// It was on the screen for so many frames.
+        For(u32),
+        ToTheEnd,
+    }
+
+    /// Plays a scene while a window is open: for `ready` frames it gets ready, and for 55 it is on the screen. Like the game,
+    /// this covers the screen first, and ends a scene that is to be skipped once the screen is black. The player may not skip
+    /// one that is `fixed`.
+    fn play(number: u64, fixed: bool, ready: u32) -> Played {
+        const LENGTH: u32 = 55;
+        const ACTIVE: u64 = 1;
+        const ON_SCREEN: u64 = 2;
         let class = addr_of!(COMMAND) as u64;
         let mut scene = [0u64; 64];
         scene[0] = class;
@@ -442,28 +455,37 @@ mod host {
         manager[0] = class;
         manager[0xB0 / 8] = head.as_ptr() as u64;
         manager[0xB8 / 8] = 1;
-        manager[FLAGS] = ON_SCREEN;
-        let player = [class, manager.as_mut_ptr() as u64];
+        manager[FLAGS] = ACTIVE;
+        let manager = manager.as_mut_ptr();
+        let player = [class, manager as u64];
         let mut step = [0u64; 64];
         step[1] = 1000;
         step[0x60 / 8] = black_box(&EQUIP).as_ptr() as u64;
         let (mut status, clock) = (0, [0u64; 8]);
+        let mut played = Played::ToTheEnd;
         // SAFETY: the DLL reads these on this thread, inside `run_window`, and they live until the pointer is gone.
         unsafe {
-            addr_of_mut!(FADE).write_volatile(0.0);
+            let (flags, fade) = (manager.add(FLAGS), addr_of_mut!(FADE));
+            fade.write_volatile(1.0);
             addr_of_mut!(FADES).write_volatile(addr_of!(WINDOW) as u64);
             addr_of_mut!(SCENES).write_volatile(black_box(&player).as_ptr() as u64);
-            for _ in 0..75 {
+            for frame in 0..ready + LENGTH {
+                if let Some(seen) = frame.checked_sub(ready) {
+                    let skipped = flags.read_volatile() & SKIPPED != 0;
+                    if skipped && fade.read_volatile() >= 1.0 {
+                        played = if seen == 0 { Played::Never } else { Played::For(seen) };
+                        break;
+                    }
+                    flags.write_volatile(flags.read_volatile() | ON_SCREEN);
+                    fade.write_volatile(0.0);
+                }
                 run_window(step.as_mut_ptr(), &mut status, clock.as_ptr());
                 sleep(Duration::from_millis(20));
             }
             addr_of_mut!(SCENES).write_volatile(0);
             black_box((&scene, &node, &head));
-            let skipped = addr_of!(manager[FLAGS]).read_volatile() & SKIPPED != 0;
-            let dark = addr_of!(FADE).read_volatile() == 1.0;
-            assert_eq!(skipped, dark, "a skip needs a black screen to be over at once");
-            skipped
         }
+        played
     }
 
     /// Runs a window for three frames, and the one in which it closes. If it is `hidden`, it must not open.
@@ -564,16 +586,14 @@ mod host {
         show(black_box(&DATA_LOG), 0, window, hides);
         // Nothing tells which mission it follows, so it could be an ending.
         show(black_box(&MOVIE), 2000, window, false);
-        assert_eq!(play(200_010, false), hides, "the arrival in a mission");
-        assert_eq!(play(200_012, true), hides, "one that the player may not skip");
-        assert!(
-            !play(210_001, false),
-            "it could be an ending, as the mission cannot be told"
-        );
-        assert!(
-            !play(10_000_010, false),
-            "a story scene, and the mission cannot be told"
-        );
+        let arrival = if hides { Played::Never } else { Played::ToTheEnd };
+        assert_eq!(play(200_010, false, 20), arrival, "the arrival in a mission");
+        assert_eq!(play(200_012, true, 20), arrival, "one that the player may not skip");
+        let late = if hides { Played::For(1) } else { Played::ToTheEnd };
+        assert_eq!(play(200_011, true, 0), late, "one that is there already");
+        for number in [210_001, 10_000_010] {
+            assert_eq!(play(number, false, 20), Played::ToTheEnd, "it could be an ending");
+        }
         run_command([226, 2_101_030, 0]);
         run_command([1, 91_000_000, 0]);
         let mut out = 0;
