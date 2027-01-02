@@ -1,54 +1,11 @@
-# Internals
+# What we know about the game
 
-What is known about the game, and how each setting is to use it.
+Learned while making 0.1, in January 2027, with App Ver. 90, Regulation Ver. 1.09.1. "Seen" means recorded in the running game,
+"Read" means read in the game's code or scripts but not seen in action, and a "Guess" is not confirmed by anything.
 
-- [Status](#status) of each setting, and what is still missing
-- [What is known about the game](#what-is-known-about-the-game)
-- [Working next to ac6-roguelike](#working-next-to-ac6-roguelike)
-- [Recordings](#recordings) this is based on
+Addresses such as +0xd61af0 are offsets from the start of the game's module, and change with game updates.
 
-Everything here is for App Ver. 90, Regulation Ver. 1.09.1. Addresses such as +0xd61af0 are offsets from the start of the
-game's module, and change with game updates.
-
-How sure something is:
-
-| Word | Meaning |
-|---|---|
-| **Seen** | Recorded in the running game |
-| **Read** | Read from the game's code or scripts, not seen in action |
-| **Guess** | Fits what is known, but nothing confirms it |
-
-Keep this up to date: when a recording or a test settles something, change its entry here in the same commit.
-
-## Status
-
-Nothing is hidden yet. Version 0.1 only records.
-
-| Setting | Where to stop it | Still missing |
-|---|---|---|
-| `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script | A test in the game |
-| `disable_unlock_messages` | Command 1:226 with a row 21xxxxx | A test in the game |
-| `disable_tutorials` | Command 1:226 covers those in missions. Those of [menus](#tutorials-and-unlock-messages) come without a command | The place where menus ask for them |
-| `disable_mission_briefings` | The step that the [mission list](#briefings) makes | How to get on to the sortie screen without the movie |
-| `disable_launch_and_return_scenes` | `sortieCutsceneIdx` and `returnCutsceneIdx` of the mission | Who reads them, a recording, and whether skipping is safe |
-| `disable_story_movies` | The step that [+0x1024110](#scenes-and-movies-of-a-mission) makes, which knows the movie's number | Which numbers are endings, and a test in the game |
-| `disable_emblem_notifications` | `02_GotReward` with the [kind](#reward-popups) 2 or 3 | Which of the two it is |
-| `disable_blueprint_notifications` | The other one of these kinds | The same |
-| `disable_part_notifications` | `02_GotReward` with the kind 1 | A test in the game that ending the step without its window works. The part has to be added all the same |
-
-If something is not found with certainty when the game starts, its setting stays off and the log says so.
-
-Limits that the settings keep to:
-
-- Voices in missions, arena fights and training are never touched.
-- Briefings can still be watched from the sortie screen.
-- Endings always play.
-- Each setting hides only its own kind. A message about an unlock can come with both a voice and a popup, and these belong
-  to two settings.
-
-## What is known about the game
-
-### State machines
+## State machines
 
 State machines ("ESD") run the garage and the missions. They are in the singleton `EsdRepository`, by name. The garage is
 `t001000000`, and missions have one each, such as `t010770000` for a training mission. A machine has groups, a group has
@@ -72,7 +29,7 @@ through its class's table, at +0x3b84110. **Replacing that entry changes no code
 
 Dropping a command is safe only if nothing waits for what it does.
 
-### Garage voices
+## Garage voices
 
 All voices in the garage go through three groups of `t001000000`. Each is called with the line and the caller's name.
 
@@ -102,7 +59,7 @@ state 8. They are plain data, so this needs no hook, but the game may load the m
 that flag, so it has to come on even if the conversation is skipped. *Seen:* it came on right after the talk, and the garage
 turned it off again 6.5 seconds later.
 
-### Tutorials and unlock messages
+## Tutorials and unlock messages
 
 Both are windows of the class +0x39f4bc8: `02_Tutorial_Modal` has to be confirmed, `02_Tutorial_Toast` is a hint at the
 side. What sets them apart is the row:
@@ -129,7 +86,7 @@ this table too: 1401000 opened a hint. *Seen.*
 +0x13dbcf0 and +0x13dc9b0 use the window's name. The first calls the second, and may be what decides whether a tutorial
 opens. *Guess.*
 
-### Briefings
+## Briefings
 
 The movie is the window `01_MovieForBriefing`, of class +0x39c5dc0, both times. Its parent tells who opened it:
 
@@ -147,7 +104,7 @@ step is made in +0x101f760, which calls +0xcce520 with the movie's number. If th
 
 So the best place is where +0x101f760 looks at the number, or the choice before it. *Guess.*
 
-### Reward popups
+## Reward popups
 
 `02_GotReward`, of class +0x39bf4f0, is the large popup. ac6-roguelike opens the same one for its parts. There are five kinds, and
 each has a function that makes its step:
@@ -185,7 +142,7 @@ list is empty. *Read.*
 
 Results themselves are in `02_MissionResult`, of class +0x39c32b0, and those of the arena in `02_NpcArenaResult`, of class +0x397b490.
 
-### Scenes and movies of a mission
+## Scenes and movies of a mission
 
 Fields of a row of `MissionParam`:
 
@@ -219,7 +176,7 @@ movie was recorded. What plays there, and what starts it, is unknown.
 Searching the code for functions that read these fields gave 69 for the scenes and 61 for the movies. Most only happen to use
 the same offsets, so this does not tell which ones matter. Recording a mission with such scenes has to.
 
-### Windows and steps
+## Windows and steps
 
 - While a window is open, +0xd61af0 runs its step once per frame and opens the window in the first one. The step has the
   parent at +0x50, the name of the window at +0x60 and the window at +0x130.
@@ -229,15 +186,15 @@ the same offsets, so this does not tell which ones matter. Recording a mission w
 - +0xd428b0 makes steps.
 - A parent is another kind of object than a window. Using a window as one crashes the game.
 
-### Finding these after an update
-
-The patterns for +0xaf40d0 (gives fixed parts), +0xd428b0 and +0xd61af0 are in `crates/game/src/locate.rs`. Each gave exactly one
-match. The handler for commands is the function in a class's table that calls +0xaf40d0.
-
-### Setup
+## Setup
 
 - Code can only be changed with `disable_arxan = true` in the `.me3` file, or the copy protection undoes it.
 - me3 is offline by default, so `start_online = false` is not needed.
+
+## Finding these after an update
+
+The patterns for +0xaf40d0 (gives fixed parts), +0xd428b0 and +0xd61af0 are in `crates/game/src/locate.rs`. Each gave exactly one
+match. The handler for commands is the function in a class's table that calls +0xaf40d0.
 
 ## Working next to ac6-roguelike
 
@@ -252,8 +209,40 @@ Both mods replace the entry for commands and the function that runs windows, and
 *Seen in the game with ac6-roguelike 1.3.0:* all hooks went in and neither log has an error, from a new game through a mission, the garage
 and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the game.
 
-Its testing keys and open menus help with recordings, see the [README](../README.md#together-with-ac6-roguelike). A failed mission or a
-lost arena fight starts its story over.
+## What we tried
+
+| Approach | Result |
+|---|---|
+| Replace the entry for commands in the table of their class | Works, and changes no code |
+| Hook +0xd61af0 and +0xd428b0, 5 seconds after the game has a window | Works if this mod is alone. With ac6-roguelike, the order of the hooks matters, see above |
+| Look everything up at once, and put the hooks on top of those of ac6-roguelike (0.1.1) | Works |
+| Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter |
+
+## How each setting is to work
+
+Nothing is hidden yet. Version 0.1 only records.
+
+| Setting | Where to stop it | Still missing |
+|---|---|---|
+| `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script | A test in the game |
+| `disable_unlock_messages` | Command 1:226 with a row 21xxxxx | A test in the game |
+| `disable_tutorials` | Command 1:226 covers those in missions. Those of [menus](#tutorials-and-unlock-messages) come without a command | The place where menus ask for them |
+| `disable_mission_briefings` | The step that the [mission list](#briefings) makes | How to get on to the sortie screen without the movie |
+| `disable_launch_and_return_scenes` | `sortieCutsceneIdx` and `returnCutsceneIdx` of the mission | Who reads them, a recording, and whether skipping is safe |
+| `disable_story_movies` | The step that [+0x1024110](#scenes-and-movies-of-a-mission) makes, which knows the movie's number | Which numbers are endings, and a test in the game |
+| `disable_emblem_notifications` | `02_GotReward` with the [kind](#reward-popups) 2 or 3 | Which of the two it is |
+| `disable_blueprint_notifications` | The other one of these kinds | The same |
+| `disable_part_notifications` | `02_GotReward` with the kind 1 | A test in the game that ending the step without its window works. The part has to be added all the same |
+
+If something is not found with certainty when the game starts, its setting stays off and the log says so.
+
+Limits that the settings keep to:
+
+- Voices in missions, arena fights and training are never touched.
+- Briefings can still be watched from the sortie screen.
+- Endings always play.
+- Each setting hides only its own kind. A message about an unlock can come with both a voice and a popup, and these belong
+  to two settings.
 
 ## Recordings
 
@@ -270,4 +259,20 @@ Not recorded yet:
 - [ ] The launch and return scenes. So far only the key guide that opens over them, not what starts them
 - [ ] What plays on the first visit to the garage
 
-Recordings contain parts of the game. They are never committed or published, only what they show is written down here.
+## Finding out more
+
+- With `write_log = true`, version 0.1 writes these files next to the DLL. Those of the session before are kept with `previous` in their
+  names. They contain parts of the game, so they are never committed or published, only what they show is written down here.
+
+  | File | Holds |
+  |---|---|
+  | `ac6-garageskips.log` | The windows, popups and commands, with the time of each |
+  | `ac6-garageskips.code.txt` | Functions of the game that the settings may have to change |
+  | `ac6-garageskips.machines.txt` | The scripts that run the garage and the missions |
+  | `ac6-garageskips.objects.txt` | What the game keeps in memory for the popups and movies |
+
+- ac6-roguelike makes recording quicker, and keeps its own save. In `ac6-roguelike.ini`, `keys = true` turns on its testing keys, of which F2
+  wins the mission, and `lock_menus = false` opens mission replay and the shop. A failed mission or a lost arena fight starts its
+  story over.
+- `tools/smoke-test.sh` loads the DLL into a stand-in for the game in Wine. With `ROGUELIKE_DLL` set to a build of ac6-roguelike, it
+  loads both. It cannot show what the real game does.
