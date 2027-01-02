@@ -1,4 +1,4 @@
-//! What to change in the garage's script so that it plays no voices and no scenes, and does not wait for nothing.
+//! What to change in the garage's script so that it plays no voices and no scenes.
 
 use crate::esd::{Change, Command, Condition, Contents, State};
 
@@ -10,15 +10,6 @@ const ENTRANCE: u64 = 0x7FFF_FFF8;
 /// How many scenes it has, each with voices of its own: for the first visit, for the first one of another
 /// playthrough, and for one between these.
 const SCENES: usize = 3;
-
-/// The group that only waits for two seconds. It runs before each message.
-const PAUSE: u64 = 0x7FFF_FFF0;
-
-/// `f103() >= 2`: the state is at least two seconds old.
-const TWO_SECONDS: [u8; 10] = [0x82, 0x67, 0x00, 0x00, 0x00, 0x84, 0xA6, 0x42, 0x94, 0xA1];
-/// Where in that the seconds are, and what makes them 0.
-const SECONDS: usize = 7;
-const ZERO: u8 = 0x40;
 
 /// Plays a voice line.
 const TALK: Command = (1, 1);
@@ -69,26 +60,6 @@ pub fn scene_changes(script: &Contents) -> Result<Vec<Change>, String> {
         condition.lead_to(*next)
     });
     Ok(changes.collect())
-}
-
-/// What to change so that there is no pause before messages. Nothing if it is changed already. Fails if the script is not
-/// as expected.
-pub fn pause_changes(script: &Contents) -> Result<Vec<Change>, String> {
-    let change = pause_change(script).ok_or_else(|| unexpected(PAUSE))?;
-    Ok(change.into_iter().collect())
-}
-
-/// `Some(None)` if it is changed already.
-fn pause_change(script: &Contents) -> Option<Option<Change>> {
-    let mut changed = TWO_SECONDS;
-    changed[SECONDS] = ZERO;
-    let states = script.group(PAUSE)?;
-    let test = &states.first()?.only_condition()?.test;
-    if test.code == changed {
-        return Some(None);
-    }
-    let change = || script.with_byte(test.address + SECONDS as u64, ZERO);
-    (test.code == TWO_SECONDS).then(change)?.map(Some)
 }
 
 fn unexpected(group: u64) -> String {
@@ -253,49 +224,6 @@ mod tests {
             refused(&|m| m.put_ptr(0x800 + INNER, 0x600)),
             "conditions inside themselves"
         );
-    }
-
-    /// Not at the start of a word, as in the game.
-    const TEST: usize = 0x292;
-
-    /// A machine with the group for the pause.
-    fn pause() -> FakeMemory {
-        let mut m = FakeMemory::new(0x400);
-        m.put_ptr(GROUPS, 0x100);
-        m.put_i32(GROUP_COUNT, 1);
-        m.put_i32(0x100, PAUSE as i32);
-        m.put_ptr(0x100 + GROUP_STATES, 0x200);
-        m.put_i32(0x100 + GROUP_STATE_COUNT, 1);
-        m.put_ptr(0x200 + CONDITIONS, 0x248);
-        m.put_i32(0x200 + CONDITION_COUNT, 1);
-        m.put_ptr(0x248, 0x250);
-        m.put_ptr(0x250 + 0x28, TEST);
-        m.put_i32(0x250 + 0x30, TWO_SECONDS.len() as i32);
-        m.put(TEST, &TWO_SECONDS);
-        m
-    }
-
-    #[test]
-    fn goes_on_without_a_pause() {
-        let mut m = pause();
-        let changes = pause_changes(&contents(&m)).unwrap();
-        assert_eq!(changes.len(), 1);
-        let mut expected = m.0.clone();
-        expected[TEST + 7] = 0x40;
-        m.put((changes[0].place - BASE) as usize, &changes[0].to.to_le_bytes());
-        assert_eq!(m.0, expected, "nothing else changes");
-        assert_eq!(pause_changes(&contents(&m)), Ok(vec![]), "changed already");
-    }
-
-    #[test]
-    fn refuses_another_pause() {
-        let refused = |change: &dyn Fn(&mut FakeMemory)| {
-            let mut m = pause();
-            change(&mut m);
-            pause_changes(&contents(&m)).is_err()
-        };
-        assert!(refused(&|m| m.put_i32(0x100, 5)), "the group is missing");
-        assert!(refused(&|m| m.put(TEST + SECONDS, &[0x43])), "three seconds");
     }
 
     #[test]

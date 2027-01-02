@@ -105,11 +105,12 @@ turns the flag off, and leads to the same state. 0.5.12 had whatever leads to th
 sooner, but the garage stayed black. *Seen* in session 18. So this fade brings the picture back after loading, and the one of kind 3 before it
 does not. Why the game can go without it after a conversation is unknown.
 
-**The third is left out**: the mod changes the 2 in the condition to 0. The code of a condition has one byte for a small number, 0x40 for 0, and
-no other condition shares this one. In session 18 the script went on at once. *Seen.*
+**The third can be left out**, but the mod no longer does. 0.5.12 and 0.5.13 changed the 2 in the condition to 0. The code of a condition has one
+byte for a small number, 0x40 for 0, and no other condition shares this one. In session 18 the script went on at once. *Seen.* The player decided
+to remove the setting for it, `disable_garage_delays`, so since 0.5.14 all three waits are as in the game.
 
-The first stays too. The game ignores `1:117` while an earlier one still runs (*read*, at +0xb1be70), so with a shorter wait it could ignore the
-fade that brings the picture back.
+The game ignores `1:117` while an earlier one still runs (*read*, at +0xb1be70), so with a shorter first wait it could ignore the fade that brings
+the picture back.
 
 ## Tutorials and unlock messages
 
@@ -434,7 +435,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Ask again every 50 ms, up to 100 times, if the game refuses to skip a scene (0.5) | Never helped. Removed in 0.5.6 |
 | Have scripts of missions not wait for a scene (0.5.3) | Works. Mission 3430 starts, and 3230 still does |
 | Have the garage's script go around its fade (0.5.12) | The garage stayed black. Undone in 0.5.13 |
-| Set the pause before messages to 0 seconds (0.5.12) | Works |
+| Set the pause before messages to 0 seconds (0.5.12) | The script went on at once. Removed in 0.5.14, as the player decided |
 | Hide the window of a movie (0.2 for briefings, 0.3 for others) | The movie plays later, without its window |
 | Stop the movie as well (0.5) | Works |
 | Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter. Removed in 0.4.1 |
@@ -444,7 +445,6 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Setting | How | State |
 |---|---|---|
 | `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script end right away, and its [scenes](#scenes-in-the-garage) are left out | Works in the game |
-| `disable_garage_delays` | The [pause](#delays-in-the-garage) before each message in the garage's script lasts 0 seconds | Works in the game |
 | `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | Works in the game |
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |

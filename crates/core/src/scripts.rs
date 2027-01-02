@@ -28,39 +28,24 @@ impl Script {
 
     pub fn is_wanted(self, config: &Config) -> bool {
         match self {
-            Self::Garage => config.disable_garage_dialogue || config.disable_garage_delays,
+            Self::Garage => config.disable_garage_dialogue,
             // A mission may wait for a scene that was skipped.
             Self::Mission => config.skips_scenes(),
         }
     }
 
-    /// What to change for what this script [is wanted](Self::is_wanted) for.
-    pub fn findings(self, name: &str, contents: &Contents, config: &Config) -> Vec<Finding> {
-        type Changes = fn(&Contents) -> Result<Vec<Change>, String>;
-        let garage: [(bool, &str, Changes); 3] = [
-            (
-                config.disable_garage_dialogue,
-                "the garage's voices are skipped",
-                garage::voice_changes,
-            ),
-            (
-                config.disable_garage_dialogue,
-                "the garage's scenes are skipped",
-                garage::scene_changes,
-            ),
-            (
-                config.disable_garage_delays,
-                "the garage's pauses are skipped",
-                garage::pause_changes,
-            ),
-        ];
+    pub fn findings(self, name: &str, contents: &Contents) -> Vec<Finding> {
         match self {
-            Self::Garage => {
-                let wanted = garage.into_iter().filter(|(wanted, ..)| *wanted);
-                wanted
-                    .map(|(_, what, changes)| (what.into(), changes(contents)))
-                    .collect()
-            }
+            Self::Garage => vec![
+                (
+                    "the garage's voices are skipped".into(),
+                    garage::voice_changes(contents),
+                ),
+                (
+                    "the garage's scenes are skipped".into(),
+                    garage::scene_changes(contents),
+                ),
+            ],
             Self::Mission => vec![(
                 format!("{name} does not wait for a scene"),
                 Ok(missions::wait_changes(contents)),
@@ -90,9 +75,5 @@ mod tests {
         assert!(Script::ALL.iter().all(|s| s.is_wanted(&config)));
         config.keep_scenes();
         assert!(!Script::Mission.is_wanted(&config) && Script::Garage.is_wanted(&config));
-        config.disable_garage_dialogue = false;
-        assert!(Script::Garage.is_wanted(&config), "for the delays");
-        config.disable_garage_delays = false;
-        assert!(!Script::Garage.is_wanted(&config));
     }
 }

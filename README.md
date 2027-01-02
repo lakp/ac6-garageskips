@@ -36,7 +36,6 @@ They are in `ac6-garageskips.ini`, next to the DLL, and count from the next star
 | Section | Setting | Default | Meaning |
 |---|---|---|---|
 | `[garage]` | `disable_garage_dialogue` | `true` | Skips all voices in the garage, and the scenes that play there, such as the one on your first visit. Voices in missions, the arena and training always play |
-| | `disable_garage_delays` | `true` | Skips the pause of 2 seconds before each message when you return to the garage |
 | | `disable_unlock_messages` | `true` | Hides the popups in the garage that say what was unlocked. It is unlocked all the same |
 | | `disable_tutorials` | `true` | Hides all tutorials, in menus, missions and training |
 | | `disable_mission_briefings` | `true` | Skips the briefing that starts by itself when you pick a mission for the first time. You can still watch it from the sortie screen |
