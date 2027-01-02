@@ -3,6 +3,7 @@
 //! the header their files have.
 
 use crate::memory::{Memory, u32_at, u64_at};
+use memchr::memmem;
 
 const BUCKET_COUNT: u64 = 0x94;
 const BUCKETS: u64 = 0x98;
@@ -92,9 +93,6 @@ const RUN: usize = 0x08;
 const RUN_COUNT: usize = 0x10;
 const INNER: usize = 0x18;
 const INNER_COUNT: usize = 0x20;
-const FORMULA: usize = 0x28;
-const FORMULA_SIZE: usize = 0x30;
-const MAX_FORMULA: u64 = 0x400;
 const MAX_DEPTH: u32 = 8;
 
 const COMMAND_SIZE: usize = 0x18;
@@ -121,11 +119,10 @@ pub struct Condition {
     pub commands: Vec<Command>,
     /// Checked once this one is met.
     pub inner: Vec<Condition>,
-    /// Where its formula is, and what that says.
-    pub formula: (u64, Vec<u8>),
 }
 
-/// Eight bytes of a machine that are to change, such as a pointer that is to lead elsewhere.
+/// Eight bytes of a machine that are to change, such as a pointer that is to lead elsewhere. Their address is a
+/// multiple of 8, so they change in one go, and the game never sees half of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Change {
     pub place: u64,
@@ -174,24 +171,29 @@ impl Contents {
         })
     }
 
+    /// The addresses of these bytes, wherever they are.
+    pub fn find(&self, bytes: &[u8]) -> impl Iterator<Item = u64> {
+        memmem::find_iter(&self.bytes, bytes).map(|at| self.address + at as u64)
+    }
+
+    /// The change that puts `byte` at this address, and leaves what is around it.
+    pub fn with_byte(&self, address: u64, byte: u8) -> Option<Change> {
+        let place = address & !7;
+        let now = u64_at(self.at(place, 8)?, 0)?;
+        let mut to = now.to_le_bytes();
+        to[(address - place) as usize] = byte;
+        Some(Change {
+            place,
+            now,
+            to: u64::from_le_bytes(to),
+        })
+    }
+
     /// The states of a group, or `None` if there is no such group or any part of it makes no sense.
     pub fn group(&self, id: u64) -> Option<Vec<State>> {
-        let (_, group) = self.groups()?.into_iter().find(|(_, g)| u64_at(g, 0) == Some(id))?;
-        self.states(group)
-    }
-
-    /// The states of all groups, or `None` if any part of them makes no sense.
-    pub fn all_states(&self) -> Option<Vec<State>> {
-        let states: Option<Vec<_>> = self.groups()?.into_iter().map(|(_, g)| self.states(g)).collect();
-        Some(states?.into_iter().flatten().collect())
-    }
-
-    fn groups(&self) -> Option<Vec<(u64, &[u8])>> {
         let head = self.at(self.address, HEAD)?;
-        self.list(head, GROUPS, GROUP_COUNT, GROUP_SIZE, MAX_GROUPS)
-    }
-
-    fn states(&self, group: &[u8]) -> Option<Vec<State>> {
+        let groups = self.list(head, GROUPS, GROUP_COUNT, GROUP_SIZE, MAX_GROUPS)?;
+        let (_, group) = groups.into_iter().find(|(_, g)| u64_at(g, 0) == Some(id))?;
         let states = self.list(group, STATES, STATE_COUNT, STATE_SIZE, MAX_STATES)?;
         let state = |(address, data)| {
             Some(State {
@@ -210,7 +212,7 @@ impl Contents {
             return None;
         }
         let condition = |(_, pointer)| {
-            // Changed in one go, so that the game never sees half of it.
+            // For [`Change`].
             let address = u64_at(pointer, 0).filter(|a| a.is_multiple_of(8))?;
             let data = self.at(address, CONDITION_SIZE)?;
             Some(Condition {
@@ -218,19 +220,9 @@ impl Contents {
                 target: u64_at(data, TARGET)?,
                 commands: self.commands(data, RUN, RUN_COUNT)?,
                 inner: self.conditions(data, INNER, INNER_COUNT, depth - 1)?,
-                formula: self.formula(data)?,
             })
         };
         pointers.into_iter().map(condition).collect()
-    }
-
-    fn formula(&self, condition: &[u8]) -> Option<(u64, Vec<u8>)> {
-        let (start, size) = (u64_at(condition, FORMULA)?, u64_at(condition, FORMULA_SIZE)?);
-        if size == 0 {
-            return Some((0, Vec::new()));
-        }
-        let size = usize::try_from(size.min(MAX_FORMULA)).ok()?;
-        Some((start, self.at(start, size)?.to_vec()))
     }
 
     fn commands(&self, owner: &[u8], list: usize, count: usize) -> Option<Vec<Command>> {

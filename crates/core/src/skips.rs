@@ -1,7 +1,7 @@
 //! Decides which windows are not to open.
 
 use crate::config::Config;
-use crate::progress::Progress;
+use crate::progress::{Film, Progress};
 
 /// A window that is about to open.
 #[derive(Clone, Copy, Debug)]
@@ -30,10 +30,18 @@ pub enum Hidden {
     DataLog,
 }
 
+impl Hidden {
+    /// Whether the window has a movie, which plays without it too.
+    pub fn has_movie(self) -> bool {
+        matches!(self, Self::Movie(_) | Self::Briefing)
+    }
+}
+
 /// The menus to pick a mission from, which start briefings by themselves.
 const LISTS: [&str; 3] = ["02_Mission_Top", "02_FreeMission_Top", "02_TrainingMission_Top"];
 /// Where in a window the object is that it hands to others as their parent.
 const AS_PARENT: u64 = 0x10;
+
 #[derive(Debug)]
 pub struct Skips {
     config: Config,
@@ -70,7 +78,7 @@ impl Skips {
                 (by_itself && config.disable_mission_briefings).then_some(Hidden::Briefing)
             }
             "01_Movie" => {
-                let mission = progress.story()?;
+                let mission = progress.story().filter(|_| !progress.could_be_ending(Film::Movie))?;
                 config.disable_story_movies.then_some(Hidden::Movie(mission))
             }
             "02_GotReward" => match opening.reward? {

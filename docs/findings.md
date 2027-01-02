@@ -313,7 +313,9 @@ game's own list tells where that is fine.
 | 30000020, 30000040, 30000030 | Coral Release (6020): at the start, 2 seconds after the arrival, and when it is won, before the results. *Seen* | The same |
 
 200010 (in the first arena fight) and 200012 (in training) did not let the player skip them for 5 seconds, which is all they last. *Seen.*
-This does not go by number: 200010 could be skipped in the three arena fights after that. The game asks a flag of the scene, +0x130, which it sets when it
+The game's answer stayed the same in all of 100 tries. In sessions 11 and 12 it agreed at the first try for all 16 scenes of the story. So since 0.5.6 the
+mod acts once on each scene.
+Whether a scene can be skipped does not go by its number: 200010 could be skipped in the three arena fights after that. The game asks a flag of the scene, +0x130, which it sets when it
 makes the scene, and bit 2 of the scene's data at +0x30. *Read.* That it has to be watched once is a *guess*.
 The mod forces the skip for all but scenes of the story. For those the game may have a reason. So at the start of a mission there can be two: one of the
 story, which the player may skip, like 10100010 in 2120, and then the arrival.
@@ -373,6 +375,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Ask the game to skip a scene, with the function that its key uses (0.4) | Works for some scenes, a second after they appear. The mod took the result of the function for an answer, which it is not |
 | Force the skip, and make the screen black at once (0.5) | Works. Scenes are over within 50 ms, but the mod waited for the loading screen to close, and until then they could be seen |
 | Set the flag for skipping before the scene appears (0.5.2) | Works. Launch and arrival scenes are over without having been on the screen. But mission 3430 never started, as its script waits for a scene |
+| Ask again every 50 ms, up to 100 times, if the game refuses to skip a scene (0.5) | Never helped. Removed in 0.5.6 |
 | Have scripts of missions not wait for a scene (0.5.3) | Works. Mission 3430 starts, and 3230 still does |
 | Hide the window of a movie (0.2 for briefings, 0.3 for others) | The movie plays later, without its window |
 | Stop the movie as well (0.5) | Works |
@@ -443,5 +446,8 @@ Not recorded yet:
 - ac6-roguelike makes recording quicker, and keeps its own save. In `ac6-roguelike.ini`, `keys = true` turns on its testing keys, of which F2
   wins the mission, and `lock_menus = false` opens mission replay and the shop. A failed mission or a lost arena fight starts its
   story over.
+- `cargo run -p garageskips-core --example check-scripts -- <files>` takes the `ac6-garageskips.machines.txt` of any sessions, makes the
+  mod's changes in those scripts, and fails if one cannot be made. Run it after changing what the mod does to scripts: it has found a mistake
+  that made-up data did not show. A script that was recorded after the mod had changed it has nothing left to change.
 - `tools/smoke-test.sh` loads the DLL into a stand-in for the game in Wine. With `ROGUELIKE_DLL` set to a build of ac6-roguelike, it
   loads both. It cannot show what the real game does.

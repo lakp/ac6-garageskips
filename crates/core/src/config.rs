@@ -53,6 +53,24 @@ impl Config {
         self.disable_launch_scenes || self.disable_startup_scenes || self.disable_mission_scenes
     }
 
+    /// Has all scenes play, for when they cannot be skipped.
+    pub fn keep_scenes(&mut self) {
+        self.disable_launch_scenes = false;
+        self.disable_startup_scenes = false;
+        self.disable_mission_scenes = false;
+    }
+
+    /// Whether any movie is to be skipped.
+    pub fn skips_movies(&self) -> bool {
+        self.disable_mission_briefings || self.disable_story_movies
+    }
+
+    /// Has all movies play, for when they cannot be stopped.
+    pub fn keep_movies(&mut self) {
+        self.disable_mission_briefings = false;
+        self.disable_story_movies = false;
+    }
+
     /// Parses INI text. Bad lines keep the default and are returned as warnings.
     pub fn parse(text: &str) -> (Self, Vec<String>) {
         let mut config = Self::default();
@@ -118,6 +136,16 @@ mod tests {
         let (config, warnings) = Config::parse(include_str!("../../../dist/ac6-garageskips.ini"));
         assert_eq!(warnings, Vec::<String>::new());
         assert_eq!(config, Config::default());
+    }
+
+    #[test]
+    fn keeps_what_cannot_be_skipped() {
+        let mut config = Config::default();
+        assert!(config.skips_scenes() && config.skips_movies());
+        config.keep_scenes();
+        assert!(!config.skips_scenes() && config.skips_movies());
+        config.keep_movies();
+        assert!(!config.skips_movies() && config.disable_garage_dialogue);
     }
 
     #[test]

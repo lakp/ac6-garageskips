@@ -65,6 +65,7 @@ rustup target add x86_64-pc-windows-gnu
 |---|---|
 | `cargo test` | Runs the tests that need neither Windows nor the game |
 | `tools/smoke-test.sh` | Loads the DLL into a stand-in for the game. Needs Wine and Xvfb |
+| `cargo run -p garageskips-core --example check-scripts -- <files>` | Checks what the mod would change in scripts of the game that it recorded, `ac6-garageskips.machines.txt` |
 | `tools/package.sh` | Builds the DLL and zips it. With `--no-default-features`, `write_log` only writes the log and does not record the game |
 
 [docs/findings.md](docs/findings.md) has what we know about the game, what we tried, and how each setting is to work.

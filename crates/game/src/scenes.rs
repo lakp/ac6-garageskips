@@ -137,38 +137,52 @@ impl Player {
         self.module.contains(Process.ptr(object)?).then_some(object)
     }
 
-    /// Has the game skip a scene that is getting ready, whether the player may or not. The game still covers the screen
-    /// then, and ends the scene instead of showing it. Returns whether there is one.
+    /// Has the game end what is playing, whether the player may skip it or not. Returns whether there is anything.
+    ///
+    /// While a scene is getting ready, the game covers the screen, and takes that for the black that it fades to before
+    /// it ends a scene. So the scene never appears.
     ///
     /// # Safety
     /// Has to be called on the game's thread.
-    pub unsafe fn cancel(&self) -> bool {
+    pub unsafe fn end(&self) -> bool {
         let Some(manager) = self.manager() else { return false };
         // SAFETY: the game's own object, which was there a moment ago. Its own function for skipping sets the same flag, but
         // only once the scene is on the screen.
-        unsafe { AtomicI32::from_ptr((manager + FLAGS) as *mut i32) }.fetch_or(SKIPPED, Ordering::Relaxed);
+        let flags = unsafe { AtomicI32::from_ptr((manager + FLAGS) as *mut i32) }.fetch_or(SKIPPED, Ordering::Relaxed);
+        if flags & ON_SCREEN != 0 {
+            // SAFETY: the caller vouches for the thread.
+            unsafe { self.darken() };
+        }
         true
     }
 
-    /// Has the game skip what is playing, and returns whether it will. With `force` also if the player may not.
-    ///
-    /// The game fades to black first and then ends the scene. So this makes the screen black, and the game ends the
-    /// scene the next time it looks.
+    /// Asks the game to skip what is playing, and returns whether it will: only if the player may.
     ///
     /// # Safety
     /// Has to be called on the game's thread, while a scene is on the screen.
-    pub unsafe fn skip(&self, force: bool) -> bool {
+    pub unsafe fn ask(&self) -> bool {
         const ANY: i32 = -1;
-        const SCENES: i32 = 3;
-        const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
         let Some(manager) = self.manager() else { return false };
         // SAFETY: the game's own object, which was there a moment ago, and the caller vouches for the thread.
-        unsafe { (self.skip)(manager, &ANY, force) };
+        unsafe { (self.skip)(manager, &ANY, false) };
         let agreed = Process.i32(manager + FLAGS).is_some_and(|flags| flags & SKIPPED != 0);
-        if agreed && let Some(fades) = Process.ptr(self.fades) {
+        if agreed {
             // SAFETY: the same.
-            unsafe { (self.set_fade)(fades, SCENES, &BLACK) };
+            unsafe { self.darken() };
         }
         agreed
+    }
+
+    /// Makes the screen black. The game would fade to that before it ends a scene, and now ends it the next time it looks.
+    ///
+    /// # Safety
+    /// Has to be called on the game's thread.
+    unsafe fn darken(&self) {
+        const SCENES: i32 = 3;
+        const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+        if let Some(fades) = Process.ptr(self.fades) {
+            // SAFETY: the game's own object, and the caller vouches for the thread.
+            unsafe { (self.set_fade)(fades, SCENES, &BLACK) };
+        }
     }
 }

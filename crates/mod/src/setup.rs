@@ -3,7 +3,7 @@
 use crate::log;
 #[cfg(feature = "recorder")]
 use crate::recorder::{self, Recorder};
-use crate::scripts::{self, Wanted};
+use crate::scripts;
 use crate::session::{Players, Record, Session};
 use garageskips_core::config::Config;
 use garageskips_core::memory::Memory;
@@ -36,7 +36,7 @@ pub fn run(module: &GameModule, config: &Config, shared: bool) {
         scenes: scene_player(module, &places),
         movies: movie_player(module, &places),
     };
-    install(config, run_window, players, record);
+    install(config.clone(), run_window, players, record);
     log!("--- ready");
     loop {
         for address in hook::repair() {
@@ -136,21 +136,21 @@ fn wait_for_roguelike(window: Option<(u64, u64)>) {
 }
 
 /// Has the settings applied from now on. All of them depend on the function that runs windows.
-fn install(config: &Config, run_window: Option<u64>, players: Players, record: Option<Record>) {
+fn install(mut config: Config, run_window: Option<u64>, players: Players, record: Option<Record>) {
     if config.skips_scenes() && players.scenes.is_none() {
         log!("ERROR: launch, startup and mission scenes cannot be skipped");
+        config.keep_scenes();
     }
-    let movies = config.disable_mission_briefings || config.disable_story_movies;
-    if movies && players.movies.is_none() {
+    if config.skips_movies() && players.movies.is_none() {
         log!("ERROR: briefings and movies cannot be skipped");
+        config.keep_movies();
     }
-    let wanted = Wanted::new(config, players.scenes.is_some());
-    let session = Box::new(Session::new(config, players, record));
+    let session = Box::new(Session::new(&config, players, record));
     // SAFETY: the pattern identified exactly one place, inside the game's code.
     let installed = run_window.is_some_and(|run| report("windows", unsafe { windows::handle(run, session) }));
     if !installed {
         log!("ERROR: nothing can be hidden or skipped");
-    } else if wanted.garage || wanted.missions {
-        scripts::watch(wanted);
+    } else {
+        scripts::watch(&config);
     }
 }

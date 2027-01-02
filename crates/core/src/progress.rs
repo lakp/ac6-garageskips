@@ -17,6 +17,14 @@ enum Mission {
     Story(i32),
 }
 
+/// What can tell a part of the story.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Film {
+    /// In real time.
+    Scene,
+    Movie,
+}
+
 #[derive(Debug, Default)]
 pub struct Progress {
     mission: Mission,
@@ -53,27 +61,23 @@ impl Progress {
         }
     }
 
-    /// The mission of the story that is going on or has just ended, unless an ending may follow it.
+    /// The mission of the story that is going on or has just ended.
     pub fn story(&self) -> Option<i32> {
         match self.mission {
-            Mission::Story(row) if !self.may_end() => Some(row),
+            Mission::Story(row) => Some(row),
             _ => None,
         }
     }
 
-    /// Whether an ending may follow: after Shut Down the Closure Satellites, Bring Down the Xylem, and Coral Release,
-    /// or if the mission cannot be told.
-    pub fn may_end(&self) -> bool {
-        matches!(self.mission, Mission::Unknown | Mission::Story(6000..7000))
-    }
-    /// Whether the scene that is playing could be an ending. Those come after the results.
-    pub fn is_at_end(&self) -> bool {
-        self.may_end() && (self.results || self.mission == Mission::Unknown)
-    }
-
-    /// Whether a mission of the story is going on or has just ended.
-    pub fn is_in_story(&self) -> bool {
-        matches!(self.mission, Mission::Story(_))
+    /// Whether what plays now could be an ending, which must never be skipped. Endings come after the results of Shut Down
+    /// the Closure Satellites, Bring Down the Xylem, and Coral Release. If the mission cannot be told, anything could be one.
+    pub fn could_be_ending(&self, film: Film) -> bool {
+        match self.mission {
+            Mission::Unknown => true,
+            // Scenes play throughout these missions, but no movie is known from them that is not an ending.
+            Mission::Story(6000..7000) => self.results || film == Film::Movie,
+            _ => false,
+        }
     }
 }
 
@@ -81,50 +85,48 @@ impl Progress {
 mod tests {
     use super::*;
 
+    /// Whether a scene and a movie could be endings.
+    fn endings(p: &Progress) -> (bool, bool) {
+        (p.could_be_ending(Film::Scene), p.could_be_ending(Film::Movie))
+    }
+
     #[test]
     fn remembers_the_mission_until_the_garage() {
         let mut p = Progress::default();
-        assert_eq!((p.story(), p.may_end()), (None, true), "nothing is known yet");
+        assert_eq!((p.story(), endings(&p)), (None, (true, true)), "nothing is known yet");
         p.see(Some(9001));
         p.opened("01_GarageTerminal");
-        assert_eq!((p.story(), p.may_end()), (None, false), "in the garage");
+        assert_eq!((p.story(), endings(&p)), (None, (false, false)), "in the garage");
         p.see(Some(2010));
         p.opened("02_MissionResult");
         for forgotten in [-1, 9001] {
             p.see(Some(forgotten));
-            assert_eq!((p.story(), p.may_end()), (Some(2010), false), "{forgotten}");
-        }
-        for row in [6000, 6010, 6020] {
-            p.see(Some(row));
-            p.opened("02_MissionResult");
-            p.see(Some(-1));
-            assert_eq!((p.story(), p.may_end()), (None, true), "{row}");
+            assert_eq!((p.story(), endings(&p)), (Some(2010), (false, false)), "{forgotten}");
         }
         p.opened("05_000_Title");
-        assert!(!p.may_end());
+        assert_eq!((p.story(), endings(&p)), (None, (false, false)));
         p.see(None);
         p.see(Some(-1));
-        assert!(p.may_end(), "it could not be read, and may have been any");
+        assert_eq!(endings(&p), (true, true), "it could not be read, and may have been any");
     }
 
     #[test]
     fn an_ending_follows_the_results() {
         let mut p = Progress::default();
-        assert!(p.is_at_end(), "nothing is known yet");
-        p.see(Some(6020));
-        assert!(p.is_in_story() && !p.is_at_end(), "still in the mission");
-        p.opened("02_MissionResult");
-        for row in [Some(6020), Some(-1), Some(9001)] {
-            p.see(row);
-            assert!(p.is_at_end(), "{row:?}");
+        for row in [6000, 6010, 6020] {
+            p.see(Some(row));
+            assert_eq!(
+                (p.story(), endings(&p)),
+                (Some(row), (false, true)),
+                "still in the mission"
+            );
+            p.opened("02_MissionResult");
+            for seen in [Some(row), Some(-1), Some(9001)] {
+                p.see(seen);
+                assert_eq!(endings(&p), (true, true), "{row} {seen:?}");
+            }
         }
-        p.see(Some(6010));
-        assert!(!p.is_at_end(), "another mission");
-        p.opened("02_MissionResult");
         p.opened("01_GarageTopMenu");
-        assert!(!p.is_at_end() && !p.is_in_story());
-        p.see(Some(2010));
-        p.opened("02_MissionResult");
-        assert!(!p.is_at_end(), "no ending follows this one");
+        assert_eq!((p.story(), endings(&p)), (None, (false, false)));
     }
 }

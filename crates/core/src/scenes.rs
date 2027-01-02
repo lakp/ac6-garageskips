@@ -2,7 +2,7 @@
 //! 10000020.
 
 use crate::config::Config;
-use crate::progress::Progress;
+use crate::progress::{Film, Progress};
 
 /// The scene that is playing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,12 +29,13 @@ pub enum Kind {
 
 /// What a scene that has just started is, if it can be told, and no ending could be among its kind.
 pub fn kind(number: i32, progress: &Progress) -> Option<Kind> {
+    let ending = progress.could_be_ending(Film::Scene);
     match number / 10_000 {
         10 => Some(Kind::Launch),
         20 => Some(Kind::Startup),
         // Not all of these are known, so none is skipped where an ending could be among them.
-        21..=25 => (!progress.is_at_end()).then_some(Kind::Shared),
-        50 | 100.. => (progress.is_in_story() && !progress.is_at_end()).then_some(Kind::Story),
+        21..=25 => (!ending).then_some(Kind::Shared),
+        50 | 100.. => (progress.story().is_some() && !ending).then_some(Kind::Story),
         _ => None,
     }
 }
@@ -47,56 +48,38 @@ impl Kind {
             Self::Story => config.disable_mission_scenes,
         }
     }
-
-    /// Whether to skip it also if the game does not let the player do that. In the story there may be a reason for it.
-    pub fn is_forced(self) -> bool {
-        self != Self::Story
-    }
 }
 
-/// How long to wait before asking again, in milliseconds, and how often to ask.
-const AGAIN: u64 = 50;
-const TRIES: u32 = 100;
+/// How to skip a scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// End it, whether the player may skip it or not.
+    End,
+    /// Ask the game, which agrees only if the player may skip it. There may be a reason for that in the story.
+    Ask,
+}
 
-/// Times the skipping of one scene.
+/// What is still to be done about one scene.
 #[derive(Debug)]
-pub struct Skip {
-    pub number: i32,
-    /// If it is to be skipped at all.
-    pub kind: Option<Kind>,
-    /// It has been on the screen.
-    pub shown: bool,
-    next: u64,
-    left: u32,
-}
+pub struct Skip(Option<Kind>);
 
 impl Skip {
-    pub fn new(number: i32, kind: Option<Kind>) -> Self {
-        let left = if kind.is_some() { TRIES } else { 0 };
-        Self {
-            number,
-            kind,
-            shown: false,
-            next: 0,
-            left,
-        }
+    /// `kind` is what it is, if it is to be skipped at all.
+    pub fn new(kind: Option<Kind>) -> Self {
+        Self(kind)
     }
 
-    /// Whether to ask the game now. `scene` is this one, as it is at the moment. One that is skipped in any case need not
-    /// appear first.
-    pub fn is_due(&mut self, scene: &Scene, now: u64) -> bool {
-        let forced = self.kind.is_some_and(Kind::is_forced);
-        let due = (scene.on_screen || forced) && !scene.skipped && self.left > 0 && now >= self.next;
-        if due {
-            self.next = now + AGAIN;
-            self.left -= 1;
-        }
-        due
-    }
-
-    /// Whether it will not be asked about again.
-    pub fn is_over(&self) -> bool {
-        self.left == 0
+    /// What to do now. `scene` is this one, as it is at the moment. Each is acted on once: the game decides whether the
+    /// player may skip a scene when it makes it, so its answer stays the same.
+    pub fn next(&mut self, scene: &Scene) -> Option<Action> {
+        let action = match self.0? {
+            Kind::Launch | Kind::Startup | Kind::Shared => Action::End,
+            // The game cannot answer before that.
+            Kind::Story if !scene.on_screen => return None,
+            Kind::Story => Action::Ask,
+        };
+        self.0 = None;
+        (!scene.skipped).then_some(action)
     }
 }
 
@@ -189,46 +172,38 @@ mod tests {
         }
     }
 
-    const SCENE: Scene = Scene {
+    const READY: Scene = Scene {
         number: 100_000,
-        on_screen: true,
+        on_screen: false,
         skipped: false,
     };
-
-    /// When it asks, looking every 50 ms from 1000 ms on.
-    fn asked(skip: &mut Skip, scene: Scene) -> Vec<u64> {
-        let times = (1_000..10_000).step_by(50);
-        times.filter(|now| skip.is_due(&scene, *now)).collect()
-    }
-
-    const HIDDEN: Scene = Scene {
-        on_screen: false,
-        ..SCENE
+    const SHOWN: Scene = Scene {
+        on_screen: true,
+        ..READY
     };
 
     #[test]
-    fn asks_until_the_game_agrees() {
-        let mut skip = Skip::new(SCENE.number, Some(Kind::Launch));
-        assert!(skip.is_due(&HIDDEN, 1_000), "before it appears");
-        assert!(!skip.is_due(&SCENE, 1_040), "asked a moment ago");
-        assert!(skip.is_due(&SCENE, 1_050), "the game forgot it");
-        let skipped = Scene { skipped: true, ..SCENE };
-        assert!(asked(&mut skip, skipped).is_empty());
+    fn ends_scenes_before_they_appear() {
+        for kind in [Kind::Launch, Kind::Startup, Kind::Shared] {
+            let mut skip = Skip::new(Some(kind));
+            assert_eq!(skip.next(&READY), Some(Action::End));
+            assert_eq!(skip.next(&READY), None, "once is enough");
+            assert_eq!(Skip::new(Some(kind)).next(&SHOWN), Some(Action::End), "there already");
+        }
     }
 
     #[test]
-    fn waits_until_the_game_can_tell_if_the_player_may_skip() {
-        let mut skip = Skip::new(SCENE.number, Some(Kind::Story));
-        assert!(asked(&mut skip, HIDDEN).is_empty());
-        assert!(skip.is_due(&SCENE, 1_000), "as soon as it appears");
+    fn asks_about_the_story_once_the_game_can_tell() {
+        let mut skip = Skip::new(Some(Kind::Story));
+        assert_eq!(skip.next(&READY), None);
+        assert_eq!(skip.next(&SHOWN), Some(Action::Ask), "as soon as it appears");
+        assert_eq!(skip.next(&SHOWN), None, "the answer stays the same");
     }
 
     #[test]
-    fn gives_up() {
-        let mut skip = Skip::new(SCENE.number, Some(Kind::Launch));
-        let times = asked(&mut skip, SCENE);
-        assert_eq!((times.len(), times[0], times[1]), (100, 1_000, 1_050));
-        assert!(skip.is_over());
-        assert!(asked(&mut Skip::new(SCENE.number, None), SCENE).is_empty());
+    fn leaves_what_is_not_wanted_or_skipped_already() {
+        assert_eq!(Skip::new(None).next(&SHOWN), None);
+        let skipped = Scene { skipped: true, ..SHOWN };
+        assert_eq!(Skip::new(Some(Kind::Story)).next(&skipped), None);
     }
 }

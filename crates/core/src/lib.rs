@@ -12,6 +12,7 @@ pub mod movies;
 pub mod pattern;
 pub mod progress;
 pub mod scenes;
+pub mod scripts;
 pub mod skips;
 pub mod sync;
 pub mod texts;

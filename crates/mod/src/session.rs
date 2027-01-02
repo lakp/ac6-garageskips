@@ -6,7 +6,7 @@ use garageskips_core::config::Config;
 use garageskips_core::memory::Memory;
 use garageskips_core::movies::Stop;
 use garageskips_core::progress::Progress;
-use garageskips_core::scenes::{self, Kind, Skip};
+use garageskips_core::scenes::{self, Action, Scene, Skip};
 use garageskips_core::skips::{Hidden, Opening, Skips};
 use garageskips_core::watch::{Muter, Verdict};
 use garageskips_game::locate;
@@ -39,8 +39,9 @@ pub struct Session {
     players: Players,
     /// When scenes and movies were last looked for.
     looked: u64,
-    /// The scene that is playing.
-    scene: Option<Skip>,
+    /// The scene that is playing, as it was then, and what is still to be done about it.
+    scene: Option<Scene>,
+    skip: Skip,
     /// The movie of a window that was hidden, until it has stopped.
     movie: Option<Stop>,
     record: Option<Record>,
@@ -63,6 +64,7 @@ impl Session {
             players,
             looked: 0,
             scene: None,
+            skip: Skip::new(None),
             movie: None,
             record,
         }
@@ -73,46 +75,37 @@ impl Session {
         self.start.elapsed().as_millis() as u64
     }
 
-    /// Skips the scene that is playing, if it is one to skip.
-    fn skip_scene(&mut self, now: u64) {
+    /// Logs what became of the scenes, and skips the one that is playing if it is one to skip.
+    fn follow_scenes(&mut self) {
         let Some(player) = &self.players.scenes else { return };
         let scene = player.scene();
-        let playing = match self.scene.take() {
-            Some(before) if scene.is_none_or(|scene| scene.number != before.number) => {
-                log!("SCENE {} is over", before.number);
-                None
-            }
-            before => before,
-        };
+        let before = std::mem::replace(&mut self.scene, scene);
+        let same = before.filter(|before| scene.is_some_and(|scene| scene.number == before.number));
+        if let Some(before) = before.filter(|_| same.is_none()) {
+            log!("SCENE {} is over", before.number);
+        }
         let Some(scene) = scene else { return };
-        let (progress, config) = (&mut self.progress, &self.config);
-        let skip = self.scene.insert(playing.unwrap_or_else(|| {
+        let number = scene.number;
+        if same.is_none() {
             let mission = mission();
-            progress.see(mission);
-            let kind = scenes::kind(scene.number, progress);
-            log!("SCENE {} in mission {mission:?}: {kind:?}", scene.number);
-            Skip::new(scene.number, kind.filter(|kind| kind.is_wanted(config)))
-        }));
-        if scene.on_screen && !skip.shown {
-            skip.shown = true;
-            log!("SCENE {} is on the screen", scene.number);
+            self.progress.see(mission);
+            let kind = scenes::kind(number, &self.progress);
+            log!("SCENE {number} in mission {mission:?}: {kind:?}");
+            self.skip = Skip::new(kind.filter(|kind| kind.is_wanted(&self.config)));
         }
-        if !skip.is_due(&scene, now) {
-            return;
+        if scene.on_screen && same.is_none_or(|before| !before.on_screen) {
+            log!("SCENE {number} is on the screen");
         }
-        if !scene.on_screen {
-            // SAFETY: on the game's thread.
-            if unsafe { player.cancel() } {
-                log!("SKIPPED scene {} before it appeared", scene.number);
-            }
-            return;
-        }
-        let force = skip.kind.is_some_and(Kind::is_forced);
-        // SAFETY: on the game's thread, and the scene is on the screen.
-        if unsafe { player.skip(force) } {
-            log!("SKIPPED scene {}", scene.number);
-        } else if skip.is_over() {
-            log!("the game does not let scene {} be skipped", scene.number);
+        // SAFETY: on the game's thread. It is asked only about a scene that is on the screen.
+        let skipped = match self.skip.next(&scene) {
+            None => return,
+            Some(Action::End) => unsafe { player.end() },
+            Some(Action::Ask) => unsafe { player.ask() },
+        };
+        match (skipped, scene.on_screen) {
+            (true, false) => log!("SKIPPED scene {number} before it appeared"),
+            (true, true) => log!("SKIPPED scene {number}"),
+            (false, _) => log!("the game does not let scene {number} be skipped"),
         }
     }
 
@@ -138,7 +131,7 @@ impl Handler for Session {
         let now = self.now();
         if now >= self.looked + PAUSE {
             self.looked = now;
-            self.skip_scene(now);
+            self.follow_scenes();
             self.stop_movie(now);
         }
     }
@@ -147,11 +140,8 @@ impl Handler for Session {
         let Some(hidden) = self.skips.hides(opening, &self.progress) else {
             return false;
         };
-        if matches!(hidden, Hidden::Movie(_) | Hidden::Briefing) {
+        if hidden.has_movie() {
             // Without this the movie would play later, in the garage or in the mission.
-            if self.players.movies.is_none() {
-                return false;
-            }
             self.movie = Some(Stop::new(self.now()));
         }
         if self.hidden.check(hidden) != Verdict::Skip {

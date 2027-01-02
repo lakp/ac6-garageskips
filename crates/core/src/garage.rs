@@ -2,8 +2,6 @@
 
 use crate::esd::{Change, Command, Condition, Contents, State};
 
-/// The machine that runs the garage.
-pub const GARAGE: &str = "t001000000";
 /// The groups that every voice goes through: messages from people, the computer's voice, and conversations that are
 /// overheard.
 const VOICES: [u64; 3] = [0x7FFF_FFDE, 0x7FFF_FFD1, 0x7FFF_FFDA];
@@ -103,7 +101,7 @@ mod tests {
 
     fn contents(m: &FakeMemory) -> Contents {
         let machine = Machine {
-            name: GARAGE.into(),
+            name: "t001000000".into(),
             address: BASE,
             size: m.0.len(),
         };
