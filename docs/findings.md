@@ -376,7 +376,7 @@ Both mods replace the function that runs windows, and while this one records, al
 **Before 0.5.9, the recorder took the commands away from ac6-roguelike.** It replaced the entry on top of the filter of ac6-roguelike, but handed
 each command on to the game's own function, which it had looked up before, instead of to what the entry held. So nothing got to that
 filter, which blocks free parts and notices lost missions. This needed a build that records, with `write_log` on. *Shown by a test. The session
-that works on ac6-roguelike reported it, after a player had got the MELANDER C3 parts from mission 4010.* Not checked in the game yet.
+that works on ac6-roguelike reported it, after a player had got the MELANDER C3 parts from mission 4010.* With 0.5.9 the player reported that all works. No log of that was looked at.
 Neither log had an error, so "no error" says little about whether the other mod still works.
 
 *Seen in the game with ac6-roguelike 1.3.0:* all hooks went in and neither log has an error, from a new game through a mission, the garage
@@ -395,7 +395,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Ask the game to skip a scene, with the function that its key uses (0.4) | Works for some scenes, a second after they appear. The mod took the result of the function for an answer, which it is not |
 | Force the skip, and make the screen black at once (0.5) | Works. Scenes are over within 50 ms, but the mod waited for the loading screen to close, and until then they could be seen |
 | Set the flag for skipping before the scene appears (0.5.2) | Works. Launch and arrival scenes are over without having been on the screen. But mission 3430 never started, as its script waits for a scene |
-| Turn the sound on before the world appears (0.5.8) | Works in the stand-in for the game, not heard in the game yet |
+| Turn the sound on before the world appears (0.5.8) | Works in the game, as the player reported. Which of its two parts makes the difference is unknown |
 | Ask again every 50 ms, up to 100 times, if the game refuses to skip a scene (0.5) | Never helped. Removed in 0.5.6 |
 | Have scripts of missions not wait for a scene (0.5.3) | Works. Mission 3430 starts, and 3230 still does |
 | Hide the window of a movie (0.2 for briefings, 0.3 for others) | The movie plays later, without its window |
@@ -411,7 +411,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
 | `disable_launch_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020. Called `disable_launch_and_return_scenes` until 0.5.4 | Works in the game |
-| `disable_startup_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3, and called `disable_arrival_scenes` in 0.5.4 | Works in the game, also in mission 3430 since 0.5.3. That the sound is on from the first word is in 0.5.8, to be tested |
+| `disable_startup_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3, and called `disable_arrival_scenes` in 0.5.4 | Works in the game, also in mission 3430 since 0.5.3. The sound is on early since 0.5.8, which the player reported to work |
 | `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them, and not after the results of a mission with an ending | Works in the game. Missions with an ending are in 0.5.2, to be tested |
 | `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped, unless the mission is one with an ending | Works in the game |
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |
@@ -446,11 +446,12 @@ Limits that the settings keep to:
 | 11 | This mod, 0.5.2, and ac6-roguelike 1.3.0 | Scenes that end before they appear, in 16 missions and trainings, and in arena fights. Mission 3430 does not start |
 | 12 | This mod, 0.5.4, and ac6-roguelike 1.3.0 | Missions 3430, 3230, 3500, 4000 and 4010 without their scenes. Mission 3430 works again |
 | 13 | This mod, 0.5.7, and ac6-roguelike 1.3.0 | The player saw no issues. The log is of a later start that only got to the title. The scripts are of the session before it: those of the garage and mission 3430 were changed. They also have another mission, `t010620000`, which needs no change |
+| 14 | This mod, 0.5.9 | The player reported that all works. There are no logs of it |
 
 Not recorded yet:
 
-- [ ] ac6-roguelike still blocks free parts and notices a lost mission while this mod records (0.5.9)
-- [ ] The start of a mission with the sound turned on early
+- [ ] A log of ac6-roguelike that shows it blocking a free part and noticing a lost mission while this mod records (0.5.9)
+- [ ] A log of the start of a mission with the sound turned on early: whether the game holds back any sound then
 - [ ] The scripts of the other missions
 - [ ] Whether a hidden data log is in the archive
 - [ ] An ending
