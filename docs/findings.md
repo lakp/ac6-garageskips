@@ -424,6 +424,7 @@ Limits that the settings keep to:
 | 10 | This mod, 0.5.1, and ac6-roguelike 1.3.0 | Scenes of Illegal Entry, missions 2050, 3230, 4000, 2120, 6000 and 6020, arena fights and training. Movies and briefings that stay away |
 | 11 | This mod, 0.5.2, and ac6-roguelike 1.3.0 | Scenes that end before they appear, in 16 missions and trainings, and in arena fights. Mission 3430 does not start |
 | 12 | This mod, 0.5.4, and ac6-roguelike 1.3.0 | Missions 3430, 3230, 3500, 4000 and 4010 without their scenes. Mission 3430 works again |
+| 13 | This mod, 0.5.7, and ac6-roguelike 1.3.0 | The player saw no issues. The log is of a later start that only got to the title. The scripts are of the session before it: those of the garage and mission 3430 were changed. They also have another mission, `t010620000`, which needs no change |
 
 Not recorded yet:
 
@@ -434,7 +435,7 @@ Not recorded yet:
 ## Finding out more
 
 - With `write_log = true`, the mod writes these files next to the DLL. Each session overwrites those of the
-  one before. They contain parts of the game, so they are never committed or published, only what they show is written down here.
+  one before, but a file with scripts stays until a session finds scripts, which is after the title, so the files can be of different sessions. They contain parts of the game, so they are never committed or published, only what they show is written down here.
 
   | File | Holds |
   |---|---|
