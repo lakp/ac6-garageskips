@@ -35,12 +35,12 @@ const AS_PARENT: u64 = 0x10;
 const ELSEWHERE: [&str; 3] = ["01_GarageTerminal", "01_GarageTopMenu", "05_000_Title"];
 
 /// Whether a row of `MissionParam` is a mission of the story. The rest are the garage, training and the arena.
-fn is_story(mission: i32) -> bool {
+pub(crate) fn is_story(mission: i32) -> bool {
     (2000..9000).contains(&mission)
 }
 
 /// Whether an ending follows a mission: Shut Down the Closure Satellites, Bring Down the Xylem, and Coral Release.
-fn has_ending(mission: i32) -> bool {
+pub(crate) fn has_ending(mission: i32) -> bool {
     (6000..7000).contains(&mission)
 }
 

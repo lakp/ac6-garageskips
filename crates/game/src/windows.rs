@@ -38,8 +38,12 @@ pub enum Event {
 /// Tells whether a window is not to open.
 pub type Guard = Box<dyn Fn(&Opening<'_>) -> bool + Send + Sync>;
 
+/// Called on the game's thread, several times in each frame.
+pub type Tick = Box<dyn Fn() + Send + Sync>;
+
 struct Hook {
     original: Run,
+    tick: Tick,
     guard: Guard,
     observer: Box<dyn Fn(Event) + Send + Sync>,
 }
@@ -54,6 +58,7 @@ static OPEN: Mutex<Windows> = Mutex::new(Windows::new());
 /// `address` must be that of the function that runs window steps.
 pub unsafe fn observe(
     address: u64,
+    tick: Tick,
     guard: Guard,
     observer: impl Fn(Event) + Send + Sync + 'static,
 ) -> Result<(), String> {
@@ -63,6 +68,7 @@ pub unsafe fn observe(
         let observer = Box::new(observer);
         let _ = HOOK.set(Hook {
             original,
+            tick,
             guard,
             observer,
         });
@@ -73,6 +79,7 @@ pub unsafe fn observe(
 
 unsafe extern "system" fn replacement(step: u64, status: *mut u64, clock: u64, a4: u64) -> u64 {
     let Some(hook) = HOOK.get() else { return 0 };
+    let _ = catch_unwind(AssertUnwindSafe(|| (hook.tick)()));
     if catch_unwind(AssertUnwindSafe(|| hook.refuses(step))).unwrap_or(false) {
         // SAFETY: the original would write it there, and return where that is.
         unsafe { status.write(DONE) };

@@ -15,7 +15,7 @@ fn main() {
 mod host {
     use std::ffi::c_void;
     use std::hint::black_box;
-    use std::ptr::{addr_of, null, null_mut};
+    use std::ptr::{addr_of, addr_of_mut, null, null_mut};
     use std::thread::sleep;
     use std::time::Duration;
 
@@ -138,6 +138,16 @@ mod host {
         ".byte 0x4C, 0x8D, 0x44, 0x24, 0x30, 0x48, 0x8B, 0x13, 0x48, 0x8B, 0xCF",
         "call create_step",
         "ret",
+        // Where the game skips a scene for the key that does it. Nothing runs this.
+        ".p2align 4",
+        ".globl skip_site",
+        "skip_site:",
+        ".byte 0x48, 0x8D, 0x54, 0x24, 0x50, 0x48, 0x8B, 0x0D",
+        ".long {scenes} - . - 4",
+        "call {on_skip}",
+        ".byte 0x45, 0x33, 0xC0, 0x41, 0x8D, 0x50, 0x02, 0x48, 0x8D, 0x4C, 0x24, 0x50",
+        "call create_step",
+        "ret",
         // extern "system" fn(row): reads which scenes and movies a mission has.
         ".p2align 4",
         ".globl read_mission",
@@ -156,6 +166,8 @@ mod host {
         on_run = sym on_run,
         on_create = sym on_create,
         on_command = sym on_command,
+        on_skip = sym on_skip,
+        scenes = sym SCENES,
         data = sym GAME_DATA,
     );
 
@@ -163,6 +175,7 @@ mod host {
         fn run_window(step: *const u64, status: *mut u64, clock: *const u64) -> *mut u64;
         fn create_step(function: *const u64, out: *mut u64) -> *mut u64;
         fn create_site();
+        fn skip_site();
         fn handle_command(handler: *const Handler, command: *const Command, context: *const u8);
         fn read_mission(row: *const u8) -> u32;
         fn LoadLibraryA(name: *const u8) -> *mut c_void;
@@ -325,6 +338,53 @@ mod host {
 
     static WINDOW: [u64; 64] = [0; 64];
 
+    /// The pointer to the player for scenes.
+    static mut SCENES: u64 = 0;
+    const FLAGS: usize = 0x150 / 8;
+    const SKIPPED: u64 = 0x1000;
+
+    extern "system" fn on_skip(player: *const u64, number: *const i32) -> bool {
+        // SAFETY: only called with the player below.
+        unsafe {
+            assert_eq!(*number, -1);
+            let flags = (*player.add(1) as *mut u64).add(FLAGS);
+            flags.write_volatile(flags.read_volatile() | SKIPPED);
+        }
+        true
+    }
+
+    /// Plays a scene for a second and a half, while a window is open, and returns whether it was skipped.
+    fn play(number: u64) -> bool {
+        const ON_SCREEN: u64 = 3;
+        let class = addr_of!(COMMAND) as u64;
+        let mut scene = [0u64; 64];
+        scene[0] = class;
+        scene[0xB8 / 8] = number;
+        let node = [0, 0, scene.as_ptr() as u64];
+        let head = [node.as_ptr() as u64];
+        let mut manager = [0u64; 64];
+        manager[0] = class;
+        manager[0xB0 / 8] = head.as_ptr() as u64;
+        manager[0xB8 / 8] = 1;
+        manager[FLAGS] = ON_SCREEN;
+        let player = [class, manager.as_mut_ptr() as u64];
+        let mut step = [0u64; 64];
+        step[1] = 1000;
+        step[0x60 / 8] = black_box(&EQUIP).as_ptr() as u64;
+        let (mut status, clock) = (0, [0u64; 8]);
+        // SAFETY: the DLL reads these on this thread, inside `run_window`, and they live until the pointer is gone.
+        unsafe {
+            addr_of_mut!(SCENES).write_volatile(black_box(&player).as_ptr() as u64);
+            for _ in 0..75 {
+                run_window(step.as_mut_ptr(), &mut status, clock.as_ptr());
+                sleep(Duration::from_millis(20));
+            }
+            addr_of_mut!(SCENES).write_volatile(0);
+            black_box((&scene, &node, &head));
+            addr_of!(manager[FLAGS]).read_volatile() & SKIPPED != 0
+        }
+    }
+
     /// Runs a window for three frames, and the one in which it closes. If it is `hidden`, it must not open.
     fn show(name: &'static [u16], row: u64, parent: u64, hidden: bool) {
         show_kind(name, row, 0, parent, hidden);
@@ -376,7 +436,12 @@ mod host {
 
     pub fn main() {
         let mode = std::env::args().nth(1).expect("record, off, none or both");
-        black_box((create_site as *const (), addr_of!(EQUIP), addr_of!(REWARD)));
+        black_box((
+            create_site as *const (),
+            skip_site as *const (),
+            addr_of!(EQUIP),
+            addr_of!(REWARD),
+        ));
         let row = [1u8; 0x160];
         // SAFETY: as long as a row, and both names are null-terminated.
         unsafe {
@@ -407,6 +472,8 @@ mod host {
         show(black_box(&DATA_LOG), 0, window, hides);
         // Nothing tells which mission it follows, so it could be an ending.
         show(black_box(&MOVIE), 2000, window, false);
+        assert_eq!(play(200_010), hides, "the arrival in a mission");
+        assert!(!play(10_000_010), "a story scene, and the mission cannot be told");
         run_command([226, 2_101_030, 0]);
         run_command([1, 91_000_000, 0]);
         let mut out = 0;

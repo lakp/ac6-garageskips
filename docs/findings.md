@@ -212,16 +212,52 @@ playing, and the skip key calls +0x16ef2b0. None of this is used for launch scen
 | Parent | Seen |
 |---|---|
 | +0x39c5e90, a part of the movie's window | During briefings and movie 2000 |
-| +0x38e4920 | At the start of Illegal Entry, of an arena fight, and after the sortie from the garage. So these are most likely the launch scenes. *Guess* |
+| +0x38e4920 | At the start of Illegal Entry, of an arena fight, and after the sortie from the garage. These are [real-time scenes](#real-time-scenes) |
 
 On the first visit to the garage it opened with the parent of a movie too, but no window for a movie was recorded. That is a
 [scene in the garage](#scenes-in-the-garage).
 
 In Illegal Entry it opened with the parent +0x38e4920 twice: a second after the loading screen, and 66 seconds later, just before another
-loading screen. The key guide over such scenes is made by +0xdc0da0. What calls that is unknown.
+loading screen. The key guide over such scenes is made by +0xdc0da0.
 
 Searching the code for functions that read these fields gave 69 for the scenes and 61 for the movies. Most only happen to use
-the same offsets, so this does not tell which ones matter. Recording a mission with such scenes has to.
+the same offsets, so this does not tell which ones matter. The mod does not need them: it goes by the scene that is playing.
+
+## Real-time scenes
+
+Scenes that the game draws itself, unlike movies. They are the files `s*.cutscenebnd` in the game's `cutscene` folder, and a scene's number
+is that of its file: `s10_00_0020` is 10000020.
+
+`CSRemo` plays them. The pointer to it is at +0x4e17a80. The layout comes from public projects, and the recorded code agrees with it:
+[momotori01/ARMORED-CORE-VI-VR-MOD](https://github.com/momotori01/ARMORED-CORE-VI-VR-MOD) (GPLv3, so nothing of its code is used here) and
+[endynamoo/rubiconvr](https://github.com/endynamoo/rubiconvr), `docs/CUTSCENES.md`. Names of classes and tables are from
+[vawser/Smithbox](https://github.com/vawser/Smithbox), those of files from [JKAnderson/BinderKeys](https://github.com/JKAnderson/BinderKeys).
+
+| Where | What |
+|---|---|
+| `CSRemo` +0x08 | The manager |
+| Manager +0xb0, +0xb8 | Linked list of the scenes that are playing, and how many. A node has its scene at +0x10 |
+| Manager +0x150 | Flags: 1 a scene is active, 2 its camera is on the screen, 0x1000 it is to be skipped |
+| Scene +0xb8 | Its number |
+| Scene +0x130 | Not 0 if it cannot be skipped |
+
+**Skipping:** +0x11dd7b0 takes `CSRemo` and a pointer to a number, -1 for whichever is playing. It checks whether the scene can be skipped, and
+if so sets the flag 0x1000. The window with the key calls it at +0xf544f7. *Read.* The mod calls the same function, half a second after the
+scene's camera is on the screen. So the game goes on as if the player had pressed the key.
+
+| Numbers | What | The mod |
+|---|---|---|
+| 100000 | Leaving the garage. *Documented by momotori01* | Skips it |
+| 200000 to 200012 | The AC arrives for a sortie, also for an AC test. *Documented by momotori01* | Skips them |
+| 210000 to 250020 | Shared by missions too, as their files are also `s00`. Probably other launches and returns. *Guess* | Skips them, but not in the missions that have an ending |
+| 500000, 500010 | `s00_50`. Unknown | Plays them |
+| From 3200010 | Scenes of the story | Skips one only if it is the opening of a mission |
+
+An opening starts less than 10 seconds after the first loading screen since the title, the garage or the last results, in a mission of the
+story without an ending. In the recordings, every load opens exactly one loading window. By this rule the scene one second after loading in
+Illegal Entry is an opening, and the one 66 seconds later is not. *Seen*, without the numbers of the scenes.
+
+The log has each scene with its number, the mission and what the mod takes it for, as `SCENE`.
 
 ## Windows and steps
 
@@ -241,7 +277,8 @@ the same offsets, so this does not tell which ones matter. Recording a mission w
 ## Finding these after an update
 
 The patterns for +0xaf40d0 (gives fixed parts), +0xd428b0 and +0xd61af0 are in `crates/game/src/locate.rs`. Each gave exactly one
-match. The handler for commands is the function in a class's table that calls +0xaf40d0.
+match. One pattern for the place at +0xf544f7 gives both the pointer to `CSRemo` and the function that skips, also with one match in the
+recorded code. The handler for commands is the function in a class's table that calls +0xaf40d0.
 
 ## Working next to ac6-roguelike
 
@@ -266,6 +303,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | End the step of a window before it opens (0.2) | Works for tutorials and unlock messages. The next one follows within 20 ms |
 | Have the first state of a group lead to its last (0.2) | Works |
 | Lead around the scenes of the garage (0.3) | Fits the recorded script, not seen in the game yet |
+| Ask the game to skip a scene, with the function that its key uses (0.4) | Works in the stand-in for the game, not seen in the game yet |
 | Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter |
 
 ## How each setting is to work
@@ -276,7 +314,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | Works in the game |
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list | In 0.2, to be tested in the game |
-| `disable_launch_and_return_scenes` | `sortieCutsceneIdx` and `returnCutsceneIdx` of the mission | Missing: who reads them, a recording, and whether skipping is safe |
+| `disable_launch_and_return_scenes` | The game is asked to skip the [scene](#real-time-scenes), as its key does | In 0.4, to be tested in the game |
 | `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, unless the mission is one with an ending | In 0.3, to be tested in the game |
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | In 0.3, to be tested in the game |
 | `disable_blueprint_notifications` | The same with the kind 2 | In 0.3, to be tested in the game |
@@ -290,6 +328,7 @@ Limits that the settings keep to:
 - Voices in missions, arena fights and training are never touched.
 - Briefings can still be watched from the sortie screen.
 - Endings always play.
+- Scenes in the middle of a mission always play.
 - Each setting hides only its own kind. A message about an unlock can come with both a voice and a popup, and these belong
   to two settings.
 
@@ -306,8 +345,8 @@ Limits that the settings keep to:
 Not recorded yet:
 
 - [ ] A reward of kind 5
-- [ ] What starts the launch and return scenes. 0.3 saves the code around their key guide, and the objects that may run them
-- [ ] The settings that are new in 0.3, and automatic briefings with their setting on
+- [ ] The numbers of the scenes, above all those at the start of Illegal Entry and on a return
+- [ ] The settings that are new in 0.3 and 0.4, and automatic briefings with their setting on
 - [ ] Whether a hidden data log is in the archive
 - [ ] An ending
 

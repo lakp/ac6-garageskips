@@ -7,6 +7,8 @@ pub struct Config {
     pub disable_tutorials: bool,
     /// Only those that start by themselves.
     pub disable_mission_briefings: bool,
+    /// In real time. Those in the middle of a mission always play.
+    pub disable_launch_and_return_scenes: bool,
     /// Never the endings.
     pub disable_story_movies: bool,
     pub disable_emblem_notifications: bool,
@@ -24,6 +26,7 @@ impl Default for Config {
             disable_unlock_messages: true,
             disable_tutorials: true,
             disable_mission_briefings: true,
+            disable_launch_and_return_scenes: true,
             disable_story_movies: true,
             disable_emblem_notifications: true,
             disable_blueprint_notifications: true,
@@ -66,6 +69,7 @@ impl Config {
             ("garage", "disable_unlock_messages") => self.disable_unlock_messages = boolean(value)?,
             ("garage", "disable_tutorials") => self.disable_tutorials = boolean(value)?,
             ("garage", "disable_mission_briefings") => self.disable_mission_briefings = boolean(value)?,
+            ("garage", "disable_launch_and_return_scenes") => self.disable_launch_and_return_scenes = boolean(value)?,
             ("garage", "disable_story_movies") => self.disable_story_movies = boolean(value)?,
             ("rewards", "disable_emblem_notifications") => self.disable_emblem_notifications = boolean(value)?,
             ("rewards", "disable_blueprint_notifications") => self.disable_blueprint_notifications = boolean(value)?,

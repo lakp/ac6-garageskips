@@ -13,6 +13,8 @@ enum Resolve {
     Here,
     /// The address in the relative operand at the first offset, of an instruction ending at the second.
     Relative(usize, usize),
+    /// The same for an address in the game's data.
+    RelativeData(usize, usize),
 }
 
 struct Site {
@@ -28,7 +30,25 @@ pub const CREATE_STEP: &str = "CreateMenuStep";
 /// Runs a menu step that consists of an open window.
 pub const RUN_WINDOW: &str = "RunWindow";
 
-const SITES: [Site; 3] = [
+/// Where the pointer to the player for real-time scenes is, `CSRemo`.
+pub const SCENE_PLAYER: &str = "ScenePlayer";
+/// Asks that player to skip the scene, for the key that does it.
+pub const SKIP_SCENE: &str = "SkipScene";
+
+/// The one place that skips a scene and then closes the window with the key.
+const SKIPS_SCENE: &str = "48 8D 54 24 50 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 45 33 C0 41 8D 50 02 48 8D 4C 24 50 E8";
+
+const SITES: [Site; 5] = [
+    Site {
+        name: SCENE_PLAYER,
+        pattern: SKIPS_SCENE,
+        resolve: Resolve::RelativeData(8, 12),
+    },
+    Site {
+        name: SKIP_SCENE,
+        pattern: SKIPS_SCENE,
+        resolve: Resolve::Relative(13, 17),
+    },
     Site {
         name: GIVE_FIXED,
         pattern: "40 55 56 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 50 0F B6 EA 48 8B F9 32 DB \
@@ -61,10 +81,16 @@ pub fn scan(module: &GameModule) -> BTreeMap<&'static str, Vec<u64>> {
             for at in pattern.find_all(&code) {
                 let offset = match site.resolve {
                     Resolve::Here => Some(at as i64),
-                    Resolve::Relative(operand, end) => relative_target(&code, at + operand, at + end),
+                    Resolve::Relative(operand, end) | Resolve::RelativeData(operand, end) => {
+                        relative_target(&code, at + operand, at + end)
+                    }
                 };
                 let target = offset.and_then(|o| range.start.checked_add_signed(o));
-                if let Some(t) = target.filter(|t| module.is_code(*t) && !targets.contains(t)) {
+                let expected = |t: u64| match site.resolve {
+                    Resolve::RelativeData(..) => module.contains(t) && !module.is_code(t),
+                    _ => module.is_code(t),
+                };
+                if let Some(t) = target.filter(|t| expected(*t) && !targets.contains(t)) {
                     targets.push(t);
                 }
             }
@@ -144,14 +170,6 @@ pub fn pointers(module: &GameModule, address: u64) -> Vec<u64> {
         found.extend(hits.map(|(i, _)| range.start + 8 * i as u64));
     }
     found
-}
-
-/// The singletons whose name has one of these parts, each with the object it holds, if it exists already.
-pub fn singletons(parts: &[&str]) -> Vec<(String, Option<u64>)> {
-    let wanted = |name: &&String| parts.iter().any(|part| name.contains(part));
-    let mut found: Vec<_> = from_singleton::map().keys().filter(wanted).cloned().collect();
-    found.sort();
-    found.into_iter().map(|name| (name.clone(), singleton(&name))).collect()
 }
 
 /// The object that a singleton of the game holds, if it exists already. The names are incomplete until the game has

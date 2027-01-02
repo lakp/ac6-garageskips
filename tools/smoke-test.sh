@@ -59,6 +59,8 @@ expect() {
     done
 }
 hooked='RunWindow: +
+ScenePlayer: +
+SkipScene: +
 windows: followed
 commands: followed
 --- ready
@@ -74,7 +76,10 @@ HIDDEN 02_Tutorial_Toast Tutorial(1500001)
 HIDDEN 01_MovieForBriefing Briefing
 HIDDEN 02_GotReward Blueprint
 HIDDEN 02_GotReward Emblem
-HIDDEN 02_ArchiveDialog DataLog'
+HIDDEN 02_ArchiveDialog DataLog
+SCENE 200010 in mission None: Some(Arrival)
+SKIPPED scene 200010
+SCENE 10000010 in mission None: None'
 expect "$dir/record/ac6-garageskips.log" <<WANT
 $hooked
 WARNING: this version of the game was not tested
@@ -86,7 +91,7 @@ objects 0, 02_GotReward step
 USERS of 02_GotReward: 1 at
 WANT
 expect "$dir/none/ac6-garageskips.log" <<< "$hooked"
-if grep -q HIDDEN "$dir/none/ac6-garageskips.log"; then fail "WRONG: hides windows, although it is turned off"; fi
+if grep -qE 'HIDDEN|SKIPPED' "$dir/none/ac6-garageskips.log"; then fail "WRONG: hides windows, although it is turned off"; fi
 # The start of the function that reads a mission's scenes and movies.
 grep -qE '^[0-9a-f]+ 0fb641200fb65121' "$dir/record/ac6-garageskips.code.txt" || fail "MISSING: saved code"
 [ -s "$dir/record/ac6-garageskips.objects.txt" ] || fail "MISSING: saved objects"

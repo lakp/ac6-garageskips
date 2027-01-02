@@ -2,6 +2,7 @@
 
 use crate::log;
 use crate::recorder::{Found, Recorder};
+use crate::scenes::Skipper;
 use crate::voices;
 use garageskips_core::config::Config;
 use garageskips_core::memory::Memory;
@@ -9,11 +10,12 @@ use garageskips_core::skips::Skips;
 use garageskips_core::watch::{Muter, Verdict};
 use garageskips_game::commands;
 use garageskips_game::hook;
-use garageskips_game::locate::{self, CREATE_STEP, GIVE_FIXED, RUN_WINDOW};
+use garageskips_game::locate::{self, CREATE_STEP, GIVE_FIXED, RUN_WINDOW, SCENE_PLAYER, SKIP_SCENE};
 use garageskips_game::menu;
 use garageskips_game::module::GameModule;
 use garageskips_game::process::Process;
-use garageskips_game::windows::{self, Event, Guard};
+use garageskips_game::scenes::Player;
+use garageskips_game::windows::{self, Event, Guard, Tick};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -34,7 +36,7 @@ pub fn run(module: &GameModule, config: &Config, tested: bool, shared: bool) {
     if shared {
         wait_for_roguelike(found.run_window.zip(unchanged));
     }
-    install(config, &found, recorder.as_ref());
+    install(module, config, &found, recorder.as_ref());
     log!("--- ready");
     if let Some(recorder) = &recorder {
         recorder.save_users();
@@ -73,10 +75,12 @@ fn find(module: &GameModule, shared: bool) -> Found {
             None
         }
     });
+    let scenes = function(SCENE_PLAYER).zip(function(SKIP_SCENE));
     Found {
         create_step,
         run_window,
         commands,
+        scenes,
     }
 }
 
@@ -117,7 +121,7 @@ fn wait_for_roguelike(window: Option<(u64, u64)>) {
 }
 
 /// Replaces those of the functions that were found.
-fn install(config: &Config, found: &Found, recorder: Option<&Recorder>) {
+fn install(module: &GameModule, config: &Config, found: &Found, recorder: Option<&Recorder>) {
     let report = |what: &str, result: Result<(), String>| {
         match &result {
             Ok(()) => log!("{what}: followed"),
@@ -133,7 +137,23 @@ fn install(config: &Config, found: &Found, recorder: Option<&Recorder>) {
         let skips = Arc::new(Mutex::new(Skips::new(config.clone())));
         let record = recorder.map(Recorder::windows);
         let guard = guard(Arc::clone(&skips));
+        let skipper = found.scenes.filter(|_| config.disable_launch_and_return_scenes);
+        let skipper = skipper.map(|(slot, skip)| {
+            // SAFETY: the pattern identified exactly one place, which calls it.
+            Arc::new(Skipper::new(unsafe { Player::new(module, slot, skip) }, mission))
+        });
+        let for_frames = skipper.clone();
+        let tick: Tick = Box::new(move || {
+            // For the frames in which no command runs.
+            voices::apply();
+            if let Some(skipper) = &for_frames {
+                skipper.frame();
+            }
+        });
         let observer = move |event: Event| {
+            if let Some(skipper) = &skipper {
+                skipper.window(&event);
+            }
             if let Event::Opened { name, window, .. } = &event {
                 let mission = mission();
                 if matches!(&name[..], "02_MissionResult" | "01_Movie") {
@@ -149,10 +169,13 @@ fn install(config: &Config, found: &Found, recorder: Option<&Recorder>) {
             }
         };
         // SAFETY: as above.
-        report("windows", unsafe { windows::observe(function, guard, observer) })
+        report("windows", unsafe { windows::observe(function, tick, guard, observer) })
     });
     if !windows {
         log!("ERROR: no windows can be hidden, only the garage's voices");
+    }
+    if config.disable_launch_and_return_scenes && !(windows && found.scenes.is_some()) {
+        log!("ERROR: launch and return scenes cannot be skipped");
     }
     if let Some(place) = found.commands {
         let record = recorder.map(|_| Recorder::commands());
@@ -179,8 +202,6 @@ fn guard(skips: Arc<Mutex<Skips>>) -> Guard {
     const LOGGED: u32 = 20;
     let muter = Mutex::new(Muter::new(LOGGED));
     Box::new(move |opening| {
-        // For the frames in which no command runs.
-        voices::apply();
         let Some(hidden) = skips.lock().unwrap_or_else(PoisonError::into_inner).hides(opening) else {
             return false;
         };

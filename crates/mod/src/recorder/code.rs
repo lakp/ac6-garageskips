@@ -115,14 +115,13 @@ pub fn save_users(game: &GameModule, code: &SharedSaver) {
     for (name, places) in wanted {
         let functions: BTreeSet<_> = places.iter().filter_map(|p| users.get(p)).flatten().copied().collect();
         save(name, &functions, MOST, 2);
-        // What starts a scene is further away from the key guide that opens over it.
-        let levels = if name == KEY_GUIDE { 4 } else { 1 };
-        let mut functions = functions;
-        for level in 1..=levels {
-            let called: Vec<_> = functions.into_iter().take(MOST).collect();
-            functions = locate::callers(game, &called);
-            save(&format!("these, for {name}, level {level}"), &functions, MOST, 1);
-        }
+        let functions: Vec<_> = functions.into_iter().take(MOST).collect();
+        save(
+            &format!("these, for {name}"),
+            &locate::callers(game, &functions),
+            MOST,
+            1,
+        );
     }
 
     for (why, fields, needed) in [
@@ -146,11 +145,6 @@ pub fn save_users(game: &GameModule, code: &SharedSaver) {
     }
     log!("looking for these took {} ms", started.elapsed().as_millis());
 }
-
-/// Opens over scenes and movies that can be skipped.
-pub const KEY_GUIDE: &str = "01_CutsceneKeyGuide";
-/// Parts of the names of the singletons that may run scenes.
-pub const SCENE_PLAYERS: [&str; 4] = ["Cutscene", "CutScene", "Remo", "Movie"];
 
 /// Where a row of MissionParam has the numbers of its launch and return scenes, and of what is said in them.
 const SCENES: [Read; 3] = [

@@ -11,4 +11,5 @@ pub mod menu;
 pub mod module;
 pub mod objects;
 pub mod process;
+pub mod scenes;
 pub mod windows;

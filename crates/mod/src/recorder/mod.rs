@@ -26,6 +26,8 @@ pub struct Found {
     pub create_step: Option<u64>,
     pub run_window: Option<u64>,
     pub commands: Option<Place>,
+    /// Where the pointer to the player for scenes is, and the function that skips one.
+    pub scenes: Option<(u64, u64)>,
 }
 
 pub struct Recorder {

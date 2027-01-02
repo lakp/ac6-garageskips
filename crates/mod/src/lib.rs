@@ -3,6 +3,7 @@
 
 mod log;
 mod recorder;
+mod scenes;
 mod setup;
 mod voices;
 
