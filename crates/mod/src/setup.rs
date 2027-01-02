@@ -18,6 +18,12 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+/// Row of the current mission in `MissionParam`. Without a mission it is -1, and the garage has a row too.
+fn mission() -> Option<i32> {
+    const CURRENT_MISSION: u64 = 0x24;
+    Process.i32(locate::singleton("CSEventState")? + CURRENT_MISSION)
+}
+
 /// Sets everything up and looks after it until the game ends. `tested` tells whether this is the version of the
 /// game whose addresses are known, and `shared` whether ac6-roguelike changes the same functions.
 pub fn run(module: &GameModule, config: &Config, tested: bool, shared: bool) {
@@ -129,10 +135,14 @@ fn install(config: &Config, found: &Found, recorder: Option<&Recorder>) {
         let guard = guard(Arc::clone(&skips));
         let observer = move |event: Event| {
             if let Event::Opened { name, window, .. } = &event {
+                let mission = mission();
+                if matches!(&name[..], "02_MissionResult" | "01_Movie") {
+                    log!("MISSION {mission:?} when {name} opened");
+                }
                 skips
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .opened(name, *window);
+                    .opened(name, *window, mission);
             }
             if let Some(record) = &record {
                 record(event);
@@ -142,7 +152,7 @@ fn install(config: &Config, found: &Found, recorder: Option<&Recorder>) {
         report("windows", unsafe { windows::observe(function, guard, observer) })
     });
     if !windows {
-        log!("ERROR: unlock messages, tutorials and briefings cannot be hidden");
+        log!("ERROR: no windows can be hidden, only the garage's voices");
     }
     if let Some(place) = found.commands {
         let record = recorder.map(|_| Recorder::commands());

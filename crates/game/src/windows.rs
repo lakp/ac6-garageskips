@@ -18,6 +18,8 @@ const WINDOW: u64 = 0x130;
 /// What makes the window. For a tutorial or an unlock message, it has the row at the second place.
 const MAKER: u64 = 0xA8;
 const ROW: u64 = 0x08;
+/// For a reward popup, it has the kind of the reward there.
+const REWARD: u64 = 0x48;
 /// The status of a step whose window the player has confirmed, or that is over.
 const DONE: u64 = 2;
 
@@ -113,10 +115,13 @@ impl Hook {
             return false;
         }
         let name = name(step);
+        let maker = Process.ptr(step + MAKER);
+        let reward = maker.filter(|_| name == "02_GotReward");
         (self.guard)(&Opening {
             name: &name,
             parent: Process.u64(step + PARENT).unwrap_or_default(),
-            row: Process.ptr(step + MAKER).and_then(|maker| Process.i32(maker + ROW)),
+            row: maker.and_then(|maker| Process.i32(maker + ROW)),
+            reward: reward.and_then(|maker| Process.i32(maker + REWARD)),
         })
     }
 }

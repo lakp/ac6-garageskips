@@ -146,6 +146,14 @@ pub fn pointers(module: &GameModule, address: u64) -> Vec<u64> {
     found
 }
 
+/// The singletons whose name has one of these parts, each with the object it holds, if it exists already.
+pub fn singletons(parts: &[&str]) -> Vec<(String, Option<u64>)> {
+    let wanted = |name: &&String| parts.iter().any(|part| name.contains(part));
+    let mut found: Vec<_> = from_singleton::map().keys().filter(wanted).cloned().collect();
+    found.sort();
+    found.into_iter().map(|name| (name.clone(), singleton(&name))).collect()
+}
+
 /// The object that a singleton of the game holds, if it exists already. The names are incomplete until the game has
 /// set up its reflection data.
 pub fn singleton(name: &str) -> Option<u64> {

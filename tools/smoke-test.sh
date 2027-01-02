@@ -65,12 +65,16 @@ commands: followed
 WINDOW 02_GotReward opened by step
 WINDOW 02_GotReward closed by step
 WINDOW 02_Equip opened by step
+WINDOW 01_Movie opened by step
 COMMAND 226 [2101030, 0]
 COMMAND 1 [91000000, 0]'
 hidden='HIDDEN 02_Tutorial_Modal UnlockMessage(2103000)
 HIDDEN 02_Tutorial_Modal Tutorial(2001100)
 HIDDEN 02_Tutorial_Toast Tutorial(1500001)
-HIDDEN 01_MovieForBriefing Briefing'
+HIDDEN 01_MovieForBriefing Briefing
+HIDDEN 02_GotReward Blueprint
+HIDDEN 02_GotReward Emblem
+HIDDEN 02_ArchiveDialog DataLog'
 expect "$dir/record/ac6-garageskips.log" <<WANT
 $hooked
 WARNING: this version of the game was not tested

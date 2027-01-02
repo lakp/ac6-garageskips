@@ -79,6 +79,11 @@ pub const GARAGE: &str = "t001000000";
 /// The groups of the garage that every voice goes through: messages from people, the computer's voice, and
 /// conversations that are overheard.
 const VOICES: [u64; 3] = [0x7FFF_FFDE, 0x7FFF_FFD1, 0x7FFF_FFDA];
+/// The group of the garage that decides what comes when the player enters it.
+const ENTRANCE: u64 = 0x7FFF_FFF8;
+/// How many scenes it has, each with voices of its own: for the first visit, for the first one of another
+/// playthrough, and for one between these.
+const SCENES: usize = 3;
 const MAX_GROUPS: u64 = 0x1000;
 const GROUP_SIZE: usize = 0x20;
 const GROUP_STATES: usize = 0x08;
@@ -96,9 +101,15 @@ const CONDITION_SIZE: usize = 0x38;
 const TARGET: usize = 0x00;
 const RUN: usize = 0x08;
 const RUN_COUNT: usize = 0x10;
+const INNER: usize = 0x18;
 const INNER_COUNT: usize = 0x20;
+const MAX_CONDITIONS: u64 = 0x40;
+const MAX_DEPTH: u32 = 8;
+const MAX_ENTRANCE_STATES: u64 = 0x400;
 /// Bank and number of the commands that play a voice line, and that end a group.
 const TALK: (i32, i32) = (1, 1);
+/// Starts a scene, in a state that has no other command.
+const SCENE: (i32, i32) = (1, 63);
 const END: (i32, i32) = (7, -1);
 
 /// A pointer in a machine that is to lead elsewhere.
@@ -135,6 +146,93 @@ pub fn voice_changes(mem: &impl Memory, machine: &Machine) -> Result<Vec<Change>
         changes.extend((change.now != change.to).then_some(change));
     }
     Ok(changes)
+}
+
+/// What to change so that the garage has no scenes: whatever leads to one leads to what comes after it. Those that are
+/// changed already are left out. Fails if the script is not as expected.
+pub fn scene_changes(mem: &impl Memory, machine: &Machine) -> Result<Vec<Change>, String> {
+    let range = machine.address..machine.address + machine.size as u64;
+    let inside = |address: u64, size: usize| {
+        let end = address.checked_add(size as u64);
+        (range.contains(&address) && end.is_some_and(|end| end <= range.end))
+            .then(|| mem.bytes(address, size))
+            .flatten()
+    };
+    let read = || {
+        let head = inside(machine.address, HEAD)?;
+        let count = u64_at(&head, GROUP_COUNT).filter(|n| *n <= MAX_GROUPS)?;
+        let groups = inside(u64_at(&head, GROUPS)?, count as usize * GROUP_SIZE)?;
+        let group = groups.chunks(GROUP_SIZE).find(|g| u64_at(g, 0) == Some(ENTRANCE))?;
+        let start = u64_at(group, GROUP_STATES)?;
+        let count = u64_at(group, GROUP_STATE_COUNT).filter(|n| (1..=MAX_ENTRANCE_STATES).contains(n))?;
+        let states = inside(start, count as usize * STATE_SIZE)?;
+        // Every condition of the group, with the state it belongs to, its address, and its data.
+        let mut conditions = Vec::new();
+        for (i, state) in states.chunks(STATE_SIZE).enumerate() {
+            let (list, count) = (u64_at(state, CONDITIONS)?, u64_at(state, CONDITION_COUNT)?);
+            collect_conditions(&inside, list, count, MAX_DEPTH, &mut |place, data| {
+                conditions.push((i, place, data));
+            })?;
+        }
+        let mut scenes = Vec::new();
+        for (i, state) in states.chunks(STATE_SIZE).enumerate() {
+            if u64_at(state, COMMAND_COUNT)? != 1 {
+                continue;
+            }
+            let command = inside(u64_at(state, COMMANDS)?, COMMAND_SIZE)?;
+            if (u32_at(&command, 0)? as i32, u32_at(&command, 4)? as i32) != SCENE {
+                continue;
+            }
+            let mut own = conditions.iter().filter(|(state, ..)| *state == i);
+            let (Some((_, _, next)), None) = (own.next(), own.next()) else {
+                return None;
+            };
+            let next = u64_at(next, TARGET)?;
+            let scene = start + (i * STATE_SIZE) as u64;
+            let known = next
+                .checked_sub(start)
+                .is_some_and(|n| n % STATE_SIZE as u64 == 0 && n / (STATE_SIZE as u64) < count);
+            (known && next != scene).then_some(())?;
+            scenes.push((scene, next));
+        }
+        (scenes.len() == SCENES).then_some(())?;
+        let mut changes = Vec::new();
+        for (_, place, data) in &conditions {
+            let now = u64_at(data, TARGET)?;
+            if let Some((_, next)) = scenes.iter().find(|(scene, _)| *scene == now) {
+                place.is_multiple_of(8).then_some(())?;
+                changes.push(Change {
+                    place: place + TARGET as u64,
+                    now,
+                    to: *next,
+                });
+            }
+        }
+        Some(changes)
+    };
+    read().ok_or_else(|| format!("group {ENTRANCE:#x} is not as expected"))
+}
+
+/// Goes through a list of conditions, and those inside them.
+fn collect_conditions(
+    inside: &impl Fn(u64, usize) -> Option<Vec<u8>>,
+    list: u64,
+    count: u64,
+    depth: u32,
+    found: &mut impl FnMut(u64, Vec<u8>),
+) -> Option<()> {
+    if count == 0 {
+        return Some(());
+    }
+    (count <= MAX_CONDITIONS && depth > 0).then_some(())?;
+    for place in inside(list, count as usize * 8)?.as_chunks::<8>().0 {
+        let place = u64::from_le_bytes(*place);
+        let condition = inside(place, CONDITION_SIZE)?;
+        let (list, count) = (u64_at(&condition, INNER)?, u64_at(&condition, INNER_COUNT)?);
+        found(place, condition);
+        collect_conditions(inside, list, count, depth - 1, found)?;
+    }
+    Some(())
 }
 
 /// The change that has a group go from its first state to its last, if it is one that plays a voice line.
@@ -291,6 +389,78 @@ mod tests {
             m.put((c.place - BASE) as usize, &c.to.to_le_bytes());
         }
         assert_eq!(voice_changes(&m, &machine), Ok(vec![]), "changed already");
+    }
+
+    /// A machine with the group for the entrance. A state leads to each of the three scenes, with a condition inside
+    /// another one, and each scene leads to the last state.
+    fn entrance() -> (FakeMemory, Machine) {
+        let mut m = FakeMemory::new(0x2000);
+        m.put_ptr(GROUPS, 0x100);
+        m.put_i32(GROUP_COUNT, 1);
+        m.put_i32(0x100, ENTRANCE as i32);
+        m.put_ptr(0x100 + GROUP_STATES, 0x200);
+        m.put_i32(0x100 + GROUP_STATE_COUNT, 7);
+        let state = |i: usize| 0x200 + i * STATE_SIZE;
+        for i in 0..6 {
+            let (at, list, outer, inner) = (state(i), 0x600 + i * 16, 0x800 + i * 0x80, 0x840 + i * 0x80);
+            m.put_ptr(at + CONDITIONS, list);
+            m.put_i32(at + CONDITION_COUNT, 1);
+            m.put_ptr(list, outer);
+            if i < 3 {
+                m.put_ptr(list + 8, inner);
+                m.put_ptr(outer + INNER, list + 8);
+                m.put_i32(outer + INNER_COUNT, 1);
+                m.put_ptr(inner + TARGET, state(i + 3));
+            } else {
+                m.put_ptr(outer + TARGET, state(6));
+                m.put_ptr(at + COMMANDS, 0x1000 + i * COMMAND_SIZE);
+                m.put_i32(at + COMMAND_COUNT, 1);
+                m.put_i32(0x1000 + i * COMMAND_SIZE, 1);
+                m.put_i32(0x1004 + i * COMMAND_SIZE, 63);
+            }
+        }
+        let machine = Machine {
+            name: GARAGE.into(),
+            address: BASE,
+            size: 0x2000,
+        };
+        (m, machine)
+    }
+
+    #[test]
+    fn leads_around_scenes() {
+        let (mut m, machine) = entrance();
+        let changes = scene_changes(&m, &machine).unwrap();
+        assert_eq!(changes.len(), 3);
+        let first = Change {
+            place: BASE + 0x840,
+            now: BASE + 0x200 + 3 * 0x48,
+            to: BASE + 0x200 + 6 * 0x48,
+        };
+        assert_eq!(changes[0], first);
+        for c in changes {
+            m.put((c.place - BASE) as usize, &c.to.to_le_bytes());
+        }
+        assert_eq!(scene_changes(&m, &machine), Ok(vec![]), "changed already");
+    }
+
+    #[test]
+    fn refuses_another_entrance() {
+        let refused = |change: &dyn Fn(&mut FakeMemory)| {
+            let (mut m, machine) = entrance();
+            change(&mut m);
+            scene_changes(&m, &machine).is_err()
+        };
+        assert!(refused(&|m| m.put_i32(0x100, 5)), "the group is missing");
+        assert!(refused(&|m| m.put_i32(0x1004 + 3 * COMMAND_SIZE, 64)), "two scenes");
+        assert!(
+            refused(&|m| m.put(0x800 + 3 * 0x80, &[0xFF; 8])),
+            "one leads out of the group"
+        );
+        assert!(
+            refused(&|m| m.put_ptr(0x800 + INNER, 0x600)),
+            "conditions inside themselves"
+        );
     }
 
     #[test]

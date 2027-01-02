@@ -1,6 +1,6 @@
 //! Logs the windows that open, the steps that menus are made of, and the commands of the state machines.
 
-use super::code::{SharedSaver, class_saver};
+use super::code::{KEY_GUIDE, SCENE_PLAYERS, SharedSaver, class_saver};
 use super::describe;
 use super::files::object_saver;
 use crate::log;
@@ -8,6 +8,7 @@ use garageskips_core::memory::Memory;
 use garageskips_core::texts;
 use garageskips_core::watch::{Muter, Verdict};
 use garageskips_game::commands::Observer;
+use garageskips_game::locate;
 use garageskips_game::menu::Step;
 use garageskips_game::module::GameModule;
 use garageskips_game::process::Process;
@@ -89,6 +90,19 @@ pub fn window_events(module: &GameModule, code: &SharedSaver) -> impl Fn(Event) 
                     let objects = objects.lock().unwrap_or_else(PoisonError::into_inner);
                     for (what, object) in [("step", step), ("window", window), ("parent", parent)] {
                         let _ = objects.send((format!("{name} {what} {object:x}"), object));
+                    }
+                    if name == KEY_GUIDE {
+                        for (player, object) in locate::singletons(&SCENE_PLAYERS) {
+                            log!(
+                                "SCENES {player}: {}",
+                                object.map_or("none".into(), |o| describe(&game, o))
+                            );
+                            let Some(object) = object else { continue };
+                            let _ = objects.send((format!("{player} {object:x}"), object));
+                            if let Some(table) = Process.ptr(object) {
+                                let _ = classes.send(table);
+                            }
+                        }
                     }
                 }
                 names.insert(step, name);

@@ -1,4 +1,4 @@
-//! Has the garage's voices end before they start, by changing the script that plays them.
+//! Has the garage's voices and scenes end before they start, by changing the script that plays them.
 
 use crate::log;
 use garageskips_core::esd::{self, Change, GARAGE};
@@ -17,30 +17,41 @@ static WAITING: AtomicBool = AtomicBool::new(false);
 pub fn watch() {
     const PAUSE: Duration = Duration::from_millis(500);
     std::thread::spawn(|| {
-        let mut reported = String::new();
+        let mut reported = Vec::new();
         loop {
-            match find() {
-                Ok(changes) => {
-                    let any = !changes.is_empty();
-                    *CHANGES.lock().unwrap_or_else(PoisonError::into_inner) = changes;
-                    WAITING.store(any, SeqCst);
+            let (changes, errors) = find();
+            let any = !changes.is_empty();
+            *CHANGES.lock().unwrap_or_else(PoisonError::into_inner) = changes;
+            WAITING.store(any, SeqCst);
+            for e in errors {
+                if !reported.contains(&e) {
+                    log!("ERROR: {e}");
+                    reported.push(e);
                 }
-                Err(e) if e != reported => {
-                    log!("ERROR: the garage's voices cannot be skipped: {e}");
-                    reported = e;
-                }
-                Err(_) => {}
             }
             std::thread::sleep(PAUSE);
         }
     });
 }
 
-/// Nothing to change is also the answer while the script is not loaded.
-fn find() -> Result<Vec<Change>, String> {
+/// What is to change, and what went wrong. Nothing to change is also the answer while the script is not loaded.
+fn find() -> (Vec<Change>, Vec<String>) {
     let machines = locate::singleton("EsdRepository").map(|repository| esd::machines(&Process, repository));
     let garage = machines.into_iter().flatten().find(|m| m.name == GARAGE);
-    garage.map_or(Ok(Vec::new()), |garage| esd::voice_changes(&Process, &garage))
+    let (mut changes, mut errors) = (Vec::new(), Vec::new());
+    let Some(garage) = garage else {
+        return (changes, errors);
+    };
+    for (what, found) in [
+        ("voices", esd::voice_changes(&Process, &garage)),
+        ("scenes", esd::scene_changes(&Process, &garage)),
+    ] {
+        match found {
+            Ok(found) => changes.extend(found),
+            Err(e) => errors.push(format!("the garage's {what} cannot be skipped: {e}")),
+        }
+    }
+    (changes, errors)
 }
 
 /// Makes the changes that were found. Has to be called on the game's thread, often.
@@ -55,7 +66,7 @@ pub fn apply() {
         Process.u64(c.place) == Some(c.now) && unsafe { Process.write(c.place, &c.to.to_le_bytes()) }
     });
     log!(
-        "the garage's voices are skipped: {} of {} places changed",
+        "the garage's voices and scenes are skipped: {} of {} places changed",
         made.count(),
         changes.len()
     );

@@ -202,6 +202,8 @@ mod host {
     static MODAL: [u16; 18] = wide(b"02_Tutorial_Modal\0");
     static TOAST: [u16; 18] = wide(b"02_Tutorial_Toast\0");
     static LIST: [u16; 15] = wide(b"02_Mission_Top\0");
+    static MOVIE: [u16; 9] = wide(b"01_Movie\0");
+    static DATA_LOG: [u16; 17] = wide(b"02_ArchiveDialog\0");
     static BRIEFING: [u16; 20] = wide(b"01_MovieForBriefing\0");
 
     const fn wide<const N: usize>(text: &[u8; N]) -> [u16; N] {
@@ -325,7 +327,13 @@ mod host {
 
     /// Runs a window for three frames, and the one in which it closes. If it is `hidden`, it must not open.
     fn show(name: &'static [u16], row: u64, parent: u64, hidden: bool) {
-        let maker = [0, row];
+        show_kind(name, row, 0, parent, hidden);
+    }
+
+    /// The same for a popup that shows a kind of reward.
+    fn show_kind(name: &'static [u16], row: u64, kind: u64, parent: u64, hidden: bool) {
+        let mut maker = [0, row, 0, 0, 0, 0, 0, 0, 0, 0];
+        maker[0x48 / 8] = kind;
         let mut step = [0u64; 64];
         step[1] = 3;
         step[0x50 / 8] = parent;
@@ -393,6 +401,12 @@ mod host {
         show(black_box(&BRIEFING), 0, window + 0x10, hides);
         show(black_box(&BRIEFING), 0, window + 0x20, false);
         show(black_box(&EQUIP), 0, window, false);
+        show_kind(black_box(&REWARD), 0, 1, window, false);
+        show_kind(black_box(&REWARD), 0, 2, window, hides);
+        show_kind(black_box(&REWARD), 0, 3, window, hides);
+        show(black_box(&DATA_LOG), 0, window, hides);
+        // Nothing tells which mission it follows, so it could be an ending.
+        show(black_box(&MOVIE), 2000, window, false);
         run_command([226, 2_101_030, 0]);
         run_command([1, 91_000_000, 0]);
         let mut out = 0;

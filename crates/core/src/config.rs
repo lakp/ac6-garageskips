@@ -7,6 +7,12 @@ pub struct Config {
     pub disable_tutorials: bool,
     /// Only those that start by themselves.
     pub disable_mission_briefings: bool,
+    /// Never the endings.
+    pub disable_story_movies: bool,
+    pub disable_emblem_notifications: bool,
+    pub disable_blueprint_notifications: bool,
+    pub disable_part_notifications: bool,
+    pub disable_data_log_notifications: bool,
     /// Write a log next to the DLL. To become false by default with the first public release.
     pub write_log: bool,
 }
@@ -18,6 +24,11 @@ impl Default for Config {
             disable_unlock_messages: true,
             disable_tutorials: true,
             disable_mission_briefings: true,
+            disable_story_movies: true,
+            disable_emblem_notifications: true,
+            disable_blueprint_notifications: true,
+            disable_part_notifications: false,
+            disable_data_log_notifications: true,
             write_log: true,
         }
     }
@@ -55,6 +66,11 @@ impl Config {
             ("garage", "disable_unlock_messages") => self.disable_unlock_messages = boolean(value)?,
             ("garage", "disable_tutorials") => self.disable_tutorials = boolean(value)?,
             ("garage", "disable_mission_briefings") => self.disable_mission_briefings = boolean(value)?,
+            ("garage", "disable_story_movies") => self.disable_story_movies = boolean(value)?,
+            ("rewards", "disable_emblem_notifications") => self.disable_emblem_notifications = boolean(value)?,
+            ("rewards", "disable_blueprint_notifications") => self.disable_blueprint_notifications = boolean(value)?,
+            ("rewards", "disable_part_notifications") => self.disable_part_notifications = boolean(value)?,
+            ("rewards", "disable_data_log_notifications") => self.disable_data_log_notifications = boolean(value)?,
             ("log", "write_log") => self.write_log = boolean(value)?,
             _ => return Err(format!("unknown setting [{section}] {key}")),
         }

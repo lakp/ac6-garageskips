@@ -25,7 +25,7 @@ pub fn window_names(data: &[u8]) -> Vec<(usize, String)> {
 
 /// Whether a window of this name may be one that the mod is to hide, or help to tell those apart.
 pub fn is_wanted(name: &str) -> bool {
-    const PARTS: [&str; 12] = [
+    const PARTS: [&str; 13] = [
         "reward",
         "got",
         "emblem",
@@ -38,6 +38,7 @@ pub fn is_wanted(name: &str) -> bool {
         "brief",
         "sortie",
         "result",
+        "archivedialog",
     ];
     let name = name.to_ascii_lowercase();
     PARTS.iter().any(|part| name.contains(part))

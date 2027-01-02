@@ -1,9 +1,9 @@
 # ac6-garageskips
 
 A mod for Armored Core VI: Fires of Rubicon that hides what interrupts you between missions: garage dialogue, unlock messages,
-tutorials, and mission briefings that start by themselves.
+tutorials, mission briefings that start by themselves, story movies, and popups for rewards and data logs.
 
-**Version 0.2 is a test version.** Popups for emblems and blueprints, launch and return scenes, and story movies are still to come.
+**Version 0.3 is a test version.** Skipping launch and return scenes is still to come.
 
 Made for App Ver. 90, Regulation Ver. 1.09.1. It is a DLL loaded by [me3](https://github.com/garyttierney/me3), for Windows or for Proton on
 Linux.
@@ -35,10 +35,15 @@ They are in `ac6-garageskips.ini`, next to the DLL, and count from the next star
 
 | Section | Setting | Default | Meaning |
 |---|---|---|---|
-| `[garage]` | `disable_garage_dialogue` | `true` | Skips all voices in the garage. Voices in missions, the arena and training always play |
+| `[garage]` | `disable_garage_dialogue` | `true` | Skips all voices in the garage, and the scenes that play there, such as the one on your first visit. Voices in missions, the arena and training always play |
 | | `disable_unlock_messages` | `true` | Hides the popups in the garage that say what was unlocked. It is unlocked all the same |
 | | `disable_tutorials` | `true` | Hides all tutorials, in menus, missions and training |
 | | `disable_mission_briefings` | `true` | Skips the briefing that starts by itself when you pick a mission for the first time. You can still watch it from the sortie screen |
+| | `disable_story_movies` | `true` | Skips the movies after some missions. Endings always play |
+| `[rewards]` | `disable_emblem_notifications` | `true` | Hides the large popups for emblems. You get them all the same |
+| | `disable_blueprint_notifications` | `true` | The same for blueprints (AC data) |
+| | `disable_part_notifications` | `false` | The same for parts |
+| | `disable_data_log_notifications` | `true` | Hides the popups for data logs that you find in missions |
 | `[log]` | `write_log` | `true` | Writes `ac6-garageskips.log` and records the game, for further development |
 
 The recordings are written next to the DLL. They contain parts of the game, so do not publish them.
