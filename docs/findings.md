@@ -372,8 +372,9 @@ destructor stops both. So without the window there should be neither. *Read.* Th
 menus. *Read.* The scripts of 6010, `t010750000` and `t010780000` have `1:248`.
 
 Since 0.5.12 the mod ends the step of the credits before they open. In missions 6000 to 6999 it also ends scenes without asking the game,
-which may refuse. Forcing one that the game refused has worked before, in training. In other missions it still asks. The player reported that endings work
-this way. There is no log of it, so which mission it was is not known.
+which may refuse. Forcing one that the game refused has worked before, in training. In other missions it still asks. Missions 6000 and 6010 were won
+in the story this way in session 19: in both, the last scenes ended, the credits did not open, and the results and the garage followed. The game did
+not refuse a scene. *Seen.* In 6000 the order is scene 30000010, `1:248 [0]`, scene 30000050, the results.
 
 The log has each scene with its number, the mission and what the mod takes it for, as `SCENE`, when it was on the screen, when it was skipped and when it was over.
 
@@ -451,8 +452,8 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
 | `disable_launch_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020. Called `disable_launch_and_return_scenes` until 0.5.4 | Works in the game |
 | `disable_startup_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3, and called `disable_arrival_scenes` in 0.5.4 | Works in the game, also in mission 3430 since 0.5.3. The sound is on early since 0.5.8, which the player reported to work |
-| `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them. In missions with an ending they end in any case | Works in the game, also for endings, as the player reported |
-| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped. So does that of the credits, `05_StaffRoll` | Works in the game, also for the credits, as the player reported |
+| `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them. In missions with an ending they end in any case | Works in the game, also for endings |
+| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped. So does that of the credits, `05_StaffRoll` | Works in the game, also for the credits |
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |
 | `disable_blueprint_notifications` | The same with the kind 2 | Works in the game |
 | `disable_ost_notifications` | The same with the kind 4 | Works in the game |
@@ -490,20 +491,22 @@ Limits that the settings keep to:
 | 16 | The same | Mission 4010 won in the story, with the commands for its four parts, which ac6-roguelike blocked. Mission 4020 lost, which it noticed. Sound was held back at both starts. No errors |
 | 17 | This mod, 0.5.11, and ac6-roguelike 1.3.1 | The first ending: missions 5050, 5030 and 6010 won in the story, with the credits. ac6-roguelike began another playthrough. The player reported that the game goes on normally. No errors |
 | 18 | This mod, 0.5.12, and ac6-roguelike | One entry to the garage, which stayed black without its fade. The menu opened all the same |
+| 19 | This mod, 0.5.13, and ac6-roguelike 1.3.1 | Two endings, missions 6000 and 6010, without their credits. Missions 5050 and 5030, AC tests, and two arena fights, in which the player heard no music. The garage's picture was back. No errors |
 
-**Open: no music in the arena.** The player reported it together with the working endings, after 0.5.14. There is no log of it. Possible causes,
-all *guesses*:
+**Open: no music in the arena.** The player reported it, and sent the log of session 19. Both arena fights in it came after two endings with hidden credits, and
+began like those in sessions 5, 7 and 10, which skipped the same scenes without such a report. No errors. So the log fits the first cause below best,
+but does not rule out the others. No session has an arena fight with 0.5.12 or later and no ending before it. Possible causes, all *guesses*:
 
 - The skipped credits. Their window starts music with +0xdc5990 and ends it with +0xdc59f0, which also sets a number in the object at +0x4e15c00
   to -1 (*read*). Without the window neither runs. That would only matter after an ending, until the game is started again.
 - The skipped scene that opens the fight (230000, 240000, 240500), if it starts the music. It was skipped since 0.5.1 without such a report.
-- The skipped startup scene (200010), or the sound that is turned on early after it, since 0.5.8. In three arena fights no sound was held back.
+- The skipped startup scene (200010), or the sound that is turned on early after it, since 0.5.8. In five arena fights no sound was held back.
 
 Not recorded yet:
 
 - [ ] The scripts of the other missions
 - [ ] Whether a hidden data log is in the archive
-- [ ] An ending without its credits, and which of the three missions were tried
+- [ ] The ending of Coral Release in the story
 
 ## Finding out more
 
