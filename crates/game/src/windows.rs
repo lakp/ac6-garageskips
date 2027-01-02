@@ -1,8 +1,9 @@
-//! Observes the game's menu windows and popups. Every open one is a step that the game runs once per frame.
+//! Observes the game's menu windows and popups, and keeps some from opening. Every open one is a step that the game runs once per frame.
 
 use crate::hook;
 use crate::process::Process;
 use garageskips_core::memory::Memory;
+use garageskips_core::skips::Opening;
 use garageskips_core::windows::{Change, Windows};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -14,6 +15,11 @@ type Run = unsafe extern "system" fn(u64, *mut u64, u64, u64) -> u64;
 const PARENT: u64 = 0x50;
 const NAME: u64 = 0x60;
 const WINDOW: u64 = 0x130;
+/// What makes the window. For a tutorial or an unlock message, it has the row at the second place.
+const MAKER: u64 = 0xA8;
+const ROW: u64 = 0x08;
+/// The status of a step whose window the player has confirmed, or that is over.
+const DONE: u64 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -27,24 +33,37 @@ pub enum Event {
     Closed { step: u64, status: u64 },
 }
 
+/// Tells whether a window is not to open.
+pub type Guard = Box<dyn Fn(&Opening<'_>) -> bool + Send + Sync>;
+
 struct Hook {
     original: Run,
+    guard: Guard,
     observer: Box<dyn Fn(Event) + Send + Sync>,
 }
 
 static HOOK: OnceLock<Hook> = OnceLock::new();
 static OPEN: Mutex<Windows> = Mutex::new(Windows::new());
 
-/// Calls `observer`, on the game's thread, for each window that opens or closes.
+/// Calls `observer`, on the game's thread, for each window that opens or closes. Before one opens, `guard` can have
+/// its step end right away, as if the window had been confirmed.
 ///
 /// # Safety
 /// `address` must be that of the function that runs window steps.
-pub unsafe fn observe(address: u64, observer: impl Fn(Event) + Send + Sync + 'static) -> Result<(), String> {
+pub unsafe fn observe(
+    address: u64,
+    guard: Guard,
+    observer: impl Fn(Event) + Send + Sync + 'static,
+) -> Result<(), String> {
     let prepare = |original| {
         // SAFETY: the original has this signature, with one parameter less.
         let original = unsafe { std::mem::transmute::<*const (), Run>(original) };
         let observer = Box::new(observer);
-        let _ = HOOK.set(Hook { original, observer });
+        let _ = HOOK.set(Hook {
+            original,
+            guard,
+            observer,
+        });
     };
     // SAFETY: the caller vouches for the function.
     unsafe { hook::install(address, replacement as *const (), prepare) }
@@ -52,6 +71,11 @@ pub unsafe fn observe(address: u64, observer: impl Fn(Event) + Send + Sync + 'st
 
 unsafe extern "system" fn replacement(step: u64, status: *mut u64, clock: u64, a4: u64) -> u64 {
     let Some(hook) = HOOK.get() else { return 0 };
+    if catch_unwind(AssertUnwindSafe(|| hook.refuses(step))).unwrap_or(false) {
+        // SAFETY: the original would write it there, and return where that is.
+        unsafe { status.write(DONE) };
+        return status as u64;
+    }
     // SAFETY: the game's own arguments.
     let result = unsafe { (hook.original)(step, status, clock, a4) };
     let _ = catch_unwind(AssertUnwindSafe(|| {
@@ -77,6 +101,24 @@ unsafe extern "system" fn replacement(step: u64, status: *mut u64, clock: u64, a
         }
     }));
     result
+}
+
+impl Hook {
+    /// Whether the window of this step is yet to open, and is not to.
+    fn refuses(&self, step: u64) -> bool {
+        // SAFETY: the game passes a step, which is larger than this. Open windows come by in every frame, so they are
+        // not read the slow way.
+        let window = unsafe { ((step + WINDOW) as *const u64).read_volatile() };
+        if window != 0 {
+            return false;
+        }
+        let name = name(step);
+        (self.guard)(&Opening {
+            name: &name,
+            parent: Process.u64(step + PARENT).unwrap_or_default(),
+            row: Process.ptr(step + MAKER).and_then(|maker| Process.i32(maker + ROW)),
+        })
+    }
 }
 
 /// A status is a state and a value. While a step is running these are 1 and 0.

@@ -1,9 +1,9 @@
 # ac6-garageskips
 
-A mod for Armored Core VI: Fires of Rubicon that is to hide what interrupts you between missions: garage dialogue, unlock messages,
-tutorials, mission briefings that start by themselves, and the large popups for emblems and blueprints.
+A mod for Armored Core VI: Fires of Rubicon that hides what interrupts you between missions: garage dialogue, unlock messages,
+tutorials, and mission briefings that start by themselves.
 
-**Version 0.1 is a test version. It only records what the game does, and hides nothing yet.**
+**Version 0.2 is a test version.** Popups for emblems and blueprints, launch and return scenes, and story movies are still to come.
 
 Made for App Ver. 90, Regulation Ver. 1.09.1. It is a DLL loaded by [me3](https://github.com/garyttierney/me3), for Windows or for Proton on
 Linux.
@@ -35,9 +35,13 @@ They are in `ac6-garageskips.ini`, next to the DLL, and count from the next star
 
 | Section | Setting | Default | Meaning |
 |---|---|---|---|
-| `[log]` | `write_log` | `true` | Writes `ac6-garageskips.log` next to the DLL. In version 0.1, `false` turns the whole mod off |
+| `[garage]` | `disable_garage_dialogue` | `true` | Skips all voices in the garage. Voices in missions, the arena and training always play |
+| | `disable_unlock_messages` | `true` | Hides the popups in the garage that say what was unlocked. It is unlocked all the same |
+| | `disable_tutorials` | `true` | Hides all tutorials, in menus, missions and training |
+| | `disable_mission_briefings` | `true` | Skips the briefing that starts by itself when you pick a mission for the first time. You can still watch it from the sortie screen |
+| `[log]` | `write_log` | `true` | Writes `ac6-garageskips.log` and records the game, for further development |
 
-Version 0.1 also writes its recordings next to the DLL. They contain parts of the game, so do not publish them.
+The recordings are written next to the DLL. They contain parts of the game, so do not publish them.
 
 ## For developers
 

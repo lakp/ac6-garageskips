@@ -1,6 +1,6 @@
 # What we know about the game
 
-Learned while making 0.1, in January 2027, with App Ver. 90, Regulation Ver. 1.09.1. "Seen" means recorded in the running game,
+Learned while making 0.1 and 0.2, in January 2027, with App Ver. 90, Regulation Ver. 1.09.1. "Seen" means recorded in the running game,
 "Read" means read in the game's code or scripts but not seen in action, and a "Guess" is not confirmed by anything.
 
 Addresses such as +0xd61af0 are offsets from the start of the game's module, and change with game updates.
@@ -39,7 +39,7 @@ All voices in the garage go through three groups of `t001000000`. Each is called
 | 0x7fffffd1 | The computer's voice, such as "One new message." The same states as above |
 | 0x7fffffda | Conversations that are overheard |
 
-*The groups are read, and all three were seen at work. Leading around them was not tried in the game yet.*
+*The groups are read, and all three were seen at work.*
 
 The first two do this:
 
@@ -52,39 +52,42 @@ The first two do this:
 | 5 | `1:229 [7]` | 8, once that is done |
 | 8 | Ends the group | |
 
-State 3 waits for the voice, so dropping `1:1` alone could hang the garage. Instead, the condition of state 0 should lead to
-state 8. They are plain data, so this needs no hook, but the game may load the machine again on a later visit.
+State 3 waits for the voice, so dropping `1:1` alone could hang the garage. Instead, 0.2 has the condition of the first state lead
+to the last. This is plain data, so it needs no hook. The mod checks every half second whether the script was loaded again, and
+makes the change on the game's thread. *Not seen in the game yet. The three places were found in the recorded script.*
 
-**0x7fffffda is different.** Around the talk it fades the screen, and it turns flag 3920 on in state 4. Other groups check
-that flag, so it has to come on even if the conversation is skipped. *Seen:* it came on right after the talk, and the garage
-turned it off again 6.5 seconds later.
+**0x7fffffda also fades the screen**, out and back in, and turns flag 3920 on in state 4. The group that calls it uses the flag to tell
+whether the screen is back already: if the flag is off, it fades in by itself, as it does without a conversation, and if it is on, it
+only turns it off again. So the flag has to **stay off** when the whole conversation is skipped, or the screen could stay black. *Read.*
 
 ## Tutorials and unlock messages
 
 Both are windows of the class +0x39f4bc8: `02_Tutorial_Modal` has to be confirmed, `02_Tutorial_Toast` is a hint at the
-side. What sets them apart is the row:
+side. What sets them apart is the row. **The step knows it:** its +0xa8 leads to an object that has the row at +0x08. *Seen in all that
+were recorded, also for those without a command.*
 
 | Rows | Kind |
 |---|---|
 | 21xxxxx | Unlock messages. The garage's script opens all of them |
-| 15xxxxx, 16xxxxx | Tutorials that missions and training open |
+| 20xxxxx | Tutorials of menus, such as 2001100, 2003100 and 2008100 |
+| 14xxxxx, 15xxxxx, 16xxxxx | Tutorials that missions and training open |
 
 "Prototype Issued: VE-60SNA" is row 2106000, and so an unlock message. The garage's script goes on by itself if no popup is
-open, so dropping `1:226` should be enough there. *Read.* The window opens 5 to 6 ms after the command. *Seen for 2100010, 2101030,
-2101040, 2103000 and 2105000.* If there are several, each comes once the one before it is confirmed.
+open. *Read.* The window opens 5 to 6 ms after the command. *Seen for 2100010, 2101030, 2101040,
+2103000 and 2105000.* If there are several, each comes once the one before it is confirmed.
 
-In training, a modal comes first and the hint about it after. *Seen: 1500000 then 1500001, and so on.* Missions have rows outside
-this table too: 1401000 opened a hint. *Seen.*
+In training, a modal comes first and the hint about it after. *Seen: 1500000 then 1500001, and so on.*
 
-**Menus open their first-time tutorials without a command.** *Seen* within 15 ms of the menu, for these:
+**Most menus open their first-time tutorials without a command.** An exception is 2006000, by `1:226` in the garage.
+*Seen* within 15 ms of the menu, for these:
 
 - the mission list, mission replay and training: `02_Mission_Top`, `02_FreeMission_Top`, `02_TrainingMission_Top`
 - `02_ColoringTop`, `02_610_DecalSetting_Top` and `02_EmblemEdit_EmblemSelect`
 - `02_Archive` and `02_Tutorial_List`
 - the arena and OS Tuning: `02_AcArena_Select` and `02_OsUpdate`
 
-+0x13dbcf0 and +0x13dc9b0 use the window's name. The first calls the second, and may be what decides whether a tutorial
-opens. *Guess.*
+What remembers that a tutorial was shown is unknown. If it is the window, a menu asks again each time while they are hidden, and they
+come back when the setting is turned off. *Guess.*
 
 ## Briefings
 
@@ -102,7 +105,8 @@ briefing came, and of +0x3871858 the other times. +0x1027170, which it calls, le
 step is made in +0x101f760, which calls +0xcce520 with the movie's number. If that number is -1, it makes no movie.
 *The classes are seen, the rest is read.*
 
-So the best place is where +0x101f760 looks at the number, or the choice before it. *Guess.*
+The parent is 0x10 into the window of the menu that opened it, so the mod can tell them apart without these addresses. *Seen.* 0.2 ends the
+step of the first one with status 2, which is how it ended each time, also when the player skipped the movie.
 
 ## Reward popups
 
@@ -112,26 +116,28 @@ each has a function that makes its step:
 | Kind | Function | Text | Shows | Called in the garage by | After a mission or arena fight by |
 |---|---|---|---|---|---|
 | 1 | +0x1014230 | 21000 | A part | +0xdbd470 | +0x10158d0 |
-| 2 | +0x1013c40 | 21001 | An object, by a pointer | +0xdbf360 | +0xdf5fb0 |
-| 3 | +0x1014c10 | 21002 | Something with a number | +0xdbf4c0 | +0xdf5fb0 |
+| 2 | +0x1013c40 | 21001 | A blueprint (AC data), by a pointer | +0xdbf360 | +0xdf5fb0 |
+| 3 | +0x1014c10 | 21002 | An emblem, by its number | +0xdbf4c0 | +0xdf5fb0 |
 | 4 | +0x1015190 | 21003 | Two numbers, the amounts before and after. Most likely OST chips | +0xdbeec0 | +0xdf5ea0 |
 | 5 | +0x10153f0 | 21005 | Unknown, from the object at +0x4e03a08, its +0x68 | +0xdbd650 | +0xdf6150, +0xe9a460 |
 
 *Kinds 1 to 4 are seen, kind 5 and the callers are read.*
 
-**The step knows its kind.** Its +0xa8 leads to an object with the text's number at +0x44 and the kind at +0x48. *Seen in all seven
+**The step knows its kind.** Its +0xa8 leads to an object with the text's number at +0x44 and the kind at +0x48. *Seen in all
 popups that were recorded.* So one place, the function that runs windows, can tell all kinds apart, and nothing about the
 rewards themselves has to be touched.
 
-Kinds 2 and 3 are the emblem and the blueprint (AC data). Kind 2 may be the blueprint, as it needs a whole object, and kind 3 the emblem,
-which is known by a number. *Guess.*
+Kind 3 is the emblem and kind 2 the blueprint. *Seen* in session 7: a player noted a blueprint and then two emblems, and the game opened
+the kinds 2, 3 and 3.
 
 *Seen:*
 
 | When | Kinds, in order | Parent |
 |---|---|---|
-| After Illegal Entry, in the garage, after its messages and before its menu | 3 with the number 40, then 2 | +0x38e4920 |
+| After Illegal Entry, in the garage, after its messages and before its menu (twice) | 3 with the number 40, then 2 | +0x38e4920 |
 | After an arena win, over `02_NpcArenaResult` | 4 from 0 to 2, then 2, then 3 with the number 1 | +0x397b560 |
+| After another arena win | 1, then 2, then 3 with the number 46 | +0x397b560 |
+| After that, in the garage before its menu | 3 with the number 36 | +0x38e4920 |
 | After a training mission, 15 ms after the script's `1:250 [0, 10020100, 1]` | 1 | |
 | A part from ac6-roguelike | 1 | +0x39ba438 |
 
@@ -216,23 +222,23 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Replace the entry for commands in the table of their class | Works, and changes no code |
 | Hook +0xd61af0 and +0xd428b0, 5 seconds after the game has a window | Works if this mod is alone. With ac6-roguelike, the order of the hooks matters, see above |
 | Look everything up at once, and put the hooks on top of those of ac6-roguelike (0.1.1) | Works |
+| End the step of a window before it opens (0.2) | Works in the stand-in for the game. ac6-roguelike does the same with the pause menu |
+| Have the first state of a group lead to its last (0.2) | Fits the recorded script, not seen in the game yet |
 | Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter |
 
 ## How each setting is to work
 
-Nothing is hidden yet. Version 0.1 only records.
-
-| Setting | Where to stop it | Still missing |
+| Setting | How | State |
 |---|---|---|
-| `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script | A test in the game |
-| `disable_unlock_messages` | Command 1:226 with a row 21xxxxx | A test in the game |
-| `disable_tutorials` | Command 1:226 covers those in missions. Those of [menus](#tutorials-and-unlock-messages) come without a command | The place where menus ask for them |
-| `disable_mission_briefings` | The step that the [mission list](#briefings) makes | How to get on to the sortie screen without the movie |
-| `disable_launch_and_return_scenes` | `sortieCutsceneIdx` and `returnCutsceneIdx` of the mission | Who reads them, a recording, and whether skipping is safe |
-| `disable_story_movies` | The step that [+0x1024110](#scenes-and-movies-of-a-mission) makes, which knows the movie's number | Which numbers are endings, and a test in the game |
-| `disable_emblem_notifications` | `02_GotReward` with the [kind](#reward-popups) 2 or 3 | Which of the two it is |
-| `disable_blueprint_notifications` | The other one of these kinds | The same |
-| `disable_part_notifications` | `02_GotReward` with the kind 1 | A test in the game that ending the step without its window works. The part has to be added all the same |
+| `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script end right away | In 0.2, to be tested in the game |
+| `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | In 0.2, to be tested in the game |
+| `disable_tutorials` | The same, with any other row | In 0.2, to be tested in the game |
+| `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list | In 0.2, to be tested in the game |
+| `disable_launch_and_return_scenes` | `sortieCutsceneIdx` and `returnCutsceneIdx` of the mission | Missing: who reads them, a recording, and whether skipping is safe |
+| `disable_story_movies` | The step that [+0x1024110](#scenes-and-movies-of-a-mission) makes, which knows the movie's number | Missing: which numbers are endings |
+| `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Can be built |
+| `disable_blueprint_notifications` | The same with the kind 2 | Can be built |
+| `disable_part_notifications` | The same with the kind 1. The part has to be added all the same | Can be built |
 
 If something is not found with certainty when the game starts, its setting stays off and the log says so.
 
@@ -251,22 +257,23 @@ Limits that the settings keep to:
 | 1 to 4 | ac6-roguelike 0.16.1, testing build | The garage's script and voices, an overheard conversation, unlock messages, both kinds of briefing, story movies, popups of parts, results |
 | 5 | This mod, 0.1.0, by itself | Both kinds of briefing, tutorials in menus and training, a part after training |
 | 6 | This mod, 0.1.1, and ac6-roguelike 1.3.0 | A new game, the movie after Illegal Entry, unlock messages, an arena win, four kinds of reward popup |
+| 7 | The same | The same again, an arena win with a part, a tutorial by command in the garage |
 
 Not recorded yet:
 
-- [ ] Which of the kinds 2 and 3 is the emblem
+- [ ] The settings of 0.2 at work
 - [ ] A reward of kind 5
 - [ ] The launch and return scenes. So far only the key guide that opens over them, not what starts them
 - [ ] What plays on the first visit to the garage
 
 ## Finding out more
 
-- With `write_log = true`, version 0.1 writes these files next to the DLL. Those of the session before are kept with `previous` in their
+- With `write_log = true`, the mod writes these files next to the DLL. Those of the session before are kept with `previous` in their
   names. They contain parts of the game, so they are never committed or published, only what they show is written down here.
 
   | File | Holds |
   |---|---|
-  | `ac6-garageskips.log` | The windows, popups and commands, with the time of each |
+  | `ac6-garageskips.log` | What was hidden (`HIDDEN`), and the windows, popups and commands, with the time of each |
   | `ac6-garageskips.code.txt` | Functions of the game that the settings may have to change |
   | `ac6-garageskips.machines.txt` | The scripts that run the garage and the missions |
   | `ac6-garageskips.objects.txt` | What the game keeps in memory for the popups and movies |

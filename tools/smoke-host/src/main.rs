@@ -199,6 +199,10 @@ mod host {
     /// Each text is in the data as the game has it: two bytes for each character.
     static REWARD: [u16; 13] = wide(b"02_GotReward\0");
     static EQUIP: [u16; 9] = wide(b"02_Equip\0");
+    static MODAL: [u16; 18] = wide(b"02_Tutorial_Modal\0");
+    static TOAST: [u16; 18] = wide(b"02_Tutorial_Toast\0");
+    static LIST: [u16; 15] = wide(b"02_Mission_Top\0");
+    static BRIEFING: [u16; 20] = wide(b"01_MovieForBriefing\0");
 
     const fn wide<const N: usize>(text: &[u8; N]) -> [u16; N] {
         let mut out = [0; N];
@@ -219,6 +223,8 @@ mod host {
         unsafe {
             let left = step.add(1).read_volatile();
             step.add(1).write_volatile(left.saturating_sub(1));
+            // The window opens in the first frame.
+            step.add(0x130 / 8).write_volatile(addr_of!(WINDOW) as u64);
             status.write(if left > 0 { RUNNING } else { DONE });
         }
         status
@@ -315,29 +321,37 @@ mod host {
         }
     }
 
-    /// Runs a window for three frames, and the one in which it closes.
-    fn show(name: &'static [u16]) {
-        let window = [0u64; 64];
+    static WINDOW: [u64; 64] = [0; 64];
+
+    /// Runs a window for three frames, and the one in which it closes. If it is `hidden`, it must not open.
+    fn show(name: &'static [u16], row: u64, parent: u64, hidden: bool) {
+        let maker = [0, row];
         let mut step = [0u64; 64];
         step[1] = 3;
-        step[0x50 / 8] = window.as_ptr() as u64;
+        step[0x50 / 8] = parent;
         step[0x60 / 8] = name.as_ptr() as u64;
-        step[0x130 / 8] = window.as_ptr() as u64;
+        step[0xA8 / 8] = maker.as_ptr() as u64;
         let mut status = 0;
         let mut seen = Vec::new();
         // ac6-roguelike reads the time of each frame.
         let clock = [0u64; 8];
-        for _ in 0..4 {
+        while seen.last() != Some(&2) && seen.len() < 9 {
             // SAFETY: a step as `on_run` expects it.
             let out = unsafe { run_window(step.as_mut_ptr(), &mut status, clock.as_ptr()) };
             assert_eq!(out, &raw mut status, "the result must be passed on");
             seen.push(status);
         }
-        assert_eq!(seen, [1, 1, 1, 2]);
+        // SAFETY: volatile, because the game's function writes to it.
+        let window = unsafe { addr_of!(step[0x130 / 8]).read_volatile() };
+        if hidden {
+            assert_eq!((&seen[..], window), (&[2][..], 0), "row {row} must be hidden");
+            return;
+        }
+        assert_eq!(seen, [1, 1, 1, 2], "row {row} must open");
         sleep(Duration::from_millis(900)); // objects are saved after a moment
     }
 
-    /// Does nothing if the DLL is not to record: with "off" and "both" as the argument.
+    /// Does nothing if the DLL is not to record: with "off" as the argument.
     fn wait_until_ready(mode: &str) {
         let log = || std::fs::read_to_string("ac6-garageskips.log").unwrap_or_default();
         if mode == "off" {
@@ -353,7 +367,7 @@ mod host {
     }
 
     pub fn main() {
-        let mode = std::env::args().nth(1).expect("record, off or both");
+        let mode = std::env::args().nth(1).expect("record, off, none or both");
         black_box((create_site as *const (), addr_of!(EQUIP), addr_of!(REWARD)));
         let row = [1u8; 0x160];
         // SAFETY: as long as a row, and both names are null-terminated.
@@ -368,8 +382,17 @@ mod host {
         open_window();
         wait_until_ready(&mode);
 
-        show(black_box(&REWARD));
-        show(black_box(&EQUIP));
+        // With "none", every setting is off.
+        let hides = mode != "none";
+        let window = addr_of!(WINDOW) as u64;
+        show(black_box(&REWARD), 0, window, false);
+        show(black_box(&MODAL), 2_103_000, window, hides);
+        show(black_box(&MODAL), 2_001_100, window, hides);
+        show(black_box(&TOAST), 1_500_001, window, hides);
+        show(black_box(&LIST), 0, window, false);
+        show(black_box(&BRIEFING), 0, window + 0x10, hides);
+        show(black_box(&BRIEFING), 0, window + 0x20, false);
+        show(black_box(&EQUIP), 0, window, false);
         run_command([226, 2_101_030, 0]);
         run_command([1, 91_000_000, 0]);
         let mut out = 0;

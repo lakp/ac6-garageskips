@@ -7,44 +7,16 @@ use crate::log;
 use garageskips_core::memory::Memory;
 use garageskips_core::texts;
 use garageskips_core::watch::{Muter, Verdict};
-use garageskips_game::commands::{self, Observer, Place};
-use garageskips_game::menu::{self, Step};
+use garageskips_game::commands::Observer;
+use garageskips_game::menu::Step;
 use garageskips_game::module::GameModule;
 use garageskips_game::process::Process;
-use garageskips_game::windows::{self, Event};
+use garageskips_game::windows::Event;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// Replaces those of the functions that were found.
-pub fn install(
-    module: &GameModule,
-    code: &SharedSaver,
-    create_step: Option<u64>,
-    run_window: Option<u64>,
-    place: Option<Place>,
-) {
-    let report = |what: &str, result: Result<(), String>| match result {
-        Ok(()) => log!("{what}: observed"),
-        Err(e) => log!("ERROR: {what}: not observed, {e}"),
-    };
-    if let Some(function) = create_step {
-        let observer = steps(module, code);
-        // SAFETY: the pattern identified exactly one place, inside the game's code.
-        report("menu steps", unsafe { menu::observe(function, observer) });
-    }
-    if let Some(function) = run_window {
-        let observer = window_events(module, code);
-        // SAFETY: as above.
-        report("windows", unsafe { windows::observe(function, observer) });
-    }
-    if let Some(place) = place {
-        // SAFETY: found from the function that the pattern identified.
-        report("commands", unsafe { commands::observe(place, command_log()) });
-    }
-}
-
 /// Logs each kind of menu step a few times, and saves the code that creates and runs it.
-fn steps(module: &GameModule, code: &SharedSaver) -> impl Fn(Step) + Send + Sync + use<> {
+pub fn steps(module: &GameModule, code: &SharedSaver) -> impl Fn(Step) + Send + Sync + use<> {
     const LOGGED: u32 = 12;
     let (game, code) = (module.clone(), Arc::clone(code));
     let (steps, new_steps) = std::sync::mpsc::channel::<Step>();
@@ -76,7 +48,7 @@ fn steps(module: &GameModule, code: &SharedSaver) -> impl Fn(Step) + Send + Sync
 }
 
 /// Logs windows. Those that the mod may have to hide are never muted, and what belongs to them is saved.
-fn window_events(module: &GameModule, code: &SharedSaver) -> impl Fn(Event) + Send + Sync + use<> {
+pub fn window_events(module: &GameModule, code: &SharedSaver) -> impl Fn(Event) + Send + Sync + use<> {
     const LOGGED: u32 = 10;
     /// Of each window, save what belongs to it this often.
     const SAVED: u32 = 8;
@@ -131,7 +103,7 @@ fn window_events(module: &GameModule, code: &SharedSaver) -> impl Fn(Event) + Se
 }
 
 /// Logs the commands of the state machines. Of most, the first few are enough.
-fn command_log() -> Observer {
+pub fn command_log() -> Observer {
     /// Plays a voice line.
     const TALK: i32 = 1;
     /// Opens a tutorial or an unlock message.

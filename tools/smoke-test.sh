@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 target=x86_64-pc-windows-gnu
 out="target/$target/release"
 dir=$(mktemp -d)
-modes=(record off)
+modes=(record off none)
 if [ -n "${ROGUELIKE_DLL:-}" ]; then
     modes+=(both)
 fi
@@ -30,6 +30,7 @@ for mode in "${modes[@]}"; do
     cp "$out"/{ac6_garageskips.dll,smoke-host.exe} dist/ac6-garageskips.ini "$dir/$mode"
 done
 sed -i 's/^write_log = true/write_log = false/' "$dir/off/ac6-garageskips.ini"
+sed -i 's/^disable_\(.*\) = true/disable_\1 = false/' "$dir/none/ac6-garageskips.ini"
 if [ -n "${ROGUELIKE_DLL:-}" ]; then
     cp "$ROGUELIKE_DLL" "$dir/both/ac6_roguelike.dll"
 fi
@@ -58,23 +59,30 @@ expect() {
     done
 }
 hooked='RunWindow: +
-windows: observed
-commands: observed
+windows: followed
+commands: followed
 --- ready
 WINDOW 02_GotReward opened by step
 WINDOW 02_GotReward closed by step
 WINDOW 02_Equip opened by step
 COMMAND 226 [2101030, 0]
 COMMAND 1 [91000000, 0]'
+hidden='HIDDEN 02_Tutorial_Modal UnlockMessage(2103000)
+HIDDEN 02_Tutorial_Modal Tutorial(2001100)
+HIDDEN 02_Tutorial_Toast Tutorial(1500001)
+HIDDEN 01_MovieForBriefing Briefing'
 expect "$dir/record/ac6-garageskips.log" <<WANT
 $hooked
 WARNING: this version of the game was not tested
-menu steps: observed
+menu steps: followed
+$hidden
 STEP 4d made by
 objects 0, 02_GotReward step
 02_GotReward
 USERS of 02_GotReward: 1 at
 WANT
+expect "$dir/none/ac6-garageskips.log" <<< "$hooked"
+if grep -q HIDDEN "$dir/none/ac6-garageskips.log"; then fail "WRONG: hides windows, although it is turned off"; fi
 # The start of the function that reads a mission's scenes and movies.
 grep -qE '^[0-9a-f]+ 0fb641200fb65121' "$dir/record/ac6-garageskips.code.txt" || fail "MISSING: saved code"
 [ -s "$dir/record/ac6-garageskips.objects.txt" ] || fail "MISSING: saved objects"
@@ -82,6 +90,7 @@ if compgen -G "$dir/off/*.log" > /dev/null; then fail "WRONG: a log, although it
 if [ -n "${ROGUELIKE_DLL:-}" ]; then
     expect "$dir/both/ac6-garageskips.log" <<WANT
 $hooked
+$hidden
 ac6-roguelike is ready, adding to its changes
 WANT
     # Its hooks have to be there too. The build for players only reports what went wrong.

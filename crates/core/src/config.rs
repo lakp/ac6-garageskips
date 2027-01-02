@@ -2,13 +2,24 @@
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
+    pub disable_garage_dialogue: bool,
+    pub disable_unlock_messages: bool,
+    pub disable_tutorials: bool,
+    /// Only those that start by themselves.
+    pub disable_mission_briefings: bool,
     /// Write a log next to the DLL. To become false by default with the first public release.
     pub write_log: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { write_log: true }
+        Self {
+            disable_garage_dialogue: true,
+            disable_unlock_messages: true,
+            disable_tutorials: true,
+            disable_mission_briefings: true,
+            write_log: true,
+        }
     }
 }
 
@@ -40,6 +51,10 @@ impl Config {
 
     fn set(&mut self, section: &str, key: &str, value: &str) -> Result<(), String> {
         match (section, key) {
+            ("garage", "disable_garage_dialogue") => self.disable_garage_dialogue = boolean(value)?,
+            ("garage", "disable_unlock_messages") => self.disable_unlock_messages = boolean(value)?,
+            ("garage", "disable_tutorials") => self.disable_tutorials = boolean(value)?,
+            ("garage", "disable_mission_briefings") => self.disable_mission_briefings = boolean(value)?,
             ("log", "write_log") => self.write_log = boolean(value)?,
             _ => return Err(format!("unknown setting [{section}] {key}")),
         }
@@ -71,6 +86,9 @@ mod tests {
         let (config, warnings) = Config::parse("\u{feff}[Log]\r\nWrite_Log = off ; comment\r\nnope\n[other]\na=1");
         assert!(!config.write_log);
         assert_eq!(warnings.len(), 2);
+        let (config, warnings) = Config::parse("[garage]\ndisable_tutorials = false\n[log]\ndisable_tutorials = true");
+        assert!(!config.disable_tutorials && config.disable_unlock_messages);
+        assert_eq!(warnings.len(), 1, "a setting in the wrong section");
         let (config, warnings) = Config::parse("[log]\nwrite_log = maybe");
         assert_eq!((config, warnings.len()), (Config::default(), 1));
     }

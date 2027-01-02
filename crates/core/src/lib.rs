@@ -8,6 +8,7 @@ pub mod config;
 pub mod esd;
 pub mod memory;
 pub mod pattern;
+pub mod skips;
 pub mod texts;
 pub mod watch;
 pub mod windows;

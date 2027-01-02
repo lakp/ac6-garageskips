@@ -3,6 +3,8 @@
 
 mod log;
 mod recorder;
+mod setup;
+mod voices;
 
 use garageskips_core::config::Config;
 use garageskips_game::app;
@@ -38,21 +40,15 @@ fn start() {
         log::open(&dir);
     }
     std::panic::set_hook(Box::new(|p| log!("PANIC: {p}")));
-    log!(
-        "ac6-garageskips {}, records only, hides nothing",
-        env!("CARGO_PKG_VERSION")
-    );
+    log!("ac6-garageskips {}", env!("CARGO_PKG_VERSION"));
     for warning in warnings {
         log!("WARNING: {warning}");
     }
     log!("{config:?}");
-    // There is nothing to do yet but to record.
-    if config.write_log {
-        run();
-    }
+    run(&config);
 }
 
-fn run() {
+fn run(config: &Config) {
     /// How long to wait for the game's window, and then until the game has set itself up.
     const WINDOW: Duration = Duration::from_secs(120);
     const DELAY: Duration = Duration::from_secs(5);
@@ -75,5 +71,5 @@ fn run() {
     if !shared {
         std::thread::sleep(DELAY);
     }
-    recorder::run(&module, version == TESTED, shared);
+    setup::run(&module, config, version == TESTED, shared);
 }
