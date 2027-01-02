@@ -19,7 +19,7 @@ pub struct Scene {
 pub enum Kind {
     /// The AC leaves the garage.
     Launch,
-    /// It arrives for a sortie.
+    /// It starts up at the beginning of a sortie.
     Arrival,
     /// Another one that belongs to no mission in particular.
     Shared,
@@ -42,7 +42,8 @@ pub fn kind(number: i32, progress: &Progress) -> Option<Kind> {
 impl Kind {
     pub fn is_wanted(self, config: &Config) -> bool {
         match self {
-            Self::Launch | Self::Arrival | Self::Shared => config.disable_launch_and_return_scenes,
+            Self::Launch | Self::Shared => config.disable_launch_and_return_scenes,
+            Self::Arrival => config.disable_arrival_scenes,
             Self::Story => config.disable_mission_scenes,
         }
     }
@@ -156,18 +157,35 @@ mod tests {
 
     #[test]
     fn each_setting_skips_its_own_kind() {
-        let only_story = Config {
+        let none = Config {
             disable_launch_and_return_scenes: false,
-            ..Config::default()
-        };
-        let all_but_story = Config {
+            disable_arrival_scenes: false,
             disable_mission_scenes: false,
             ..Config::default()
         };
-        for kind in [Kind::Launch, Kind::Arrival, Kind::Shared, Kind::Story] {
-            assert!(kind.is_wanted(&Config::default()));
-            assert_eq!(kind.is_wanted(&only_story), kind == Kind::Story);
-            assert_eq!(kind.is_wanted(&all_but_story), kind != Kind::Story);
+        let launch = Config {
+            disable_launch_and_return_scenes: true,
+            ..none.clone()
+        };
+        let arrival = Config {
+            disable_arrival_scenes: true,
+            ..none.clone()
+        };
+        let story = Config {
+            disable_mission_scenes: true,
+            ..none.clone()
+        };
+        let all = [Kind::Launch, Kind::Arrival, Kind::Shared, Kind::Story];
+        for (config, expected) in [
+            (&none, &[][..]),
+            (&launch, &[Kind::Launch, Kind::Shared]),
+            (&arrival, &[Kind::Arrival]),
+            (&story, &[Kind::Story]),
+            (&Config::default(), &all),
+        ] {
+            let wanted: Vec<_> = all.into_iter().filter(|kind| kind.is_wanted(config)).collect();
+            assert_eq!(wanted, expected);
+            assert_eq!(config.skips_scenes(), !expected.is_empty());
         }
     }
 

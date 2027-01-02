@@ -32,7 +32,7 @@ impl Wanted {
     pub fn new(config: &Config, scenes: bool) -> Self {
         Self {
             garage: config.disable_garage_dialogue,
-            missions: scenes && (config.disable_launch_and_return_scenes || config.disable_mission_scenes),
+            missions: scenes && config.skips_scenes(),
         }
     }
 }

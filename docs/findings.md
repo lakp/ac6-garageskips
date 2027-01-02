@@ -301,7 +301,7 @@ game's own list tells where that is fine.
 | Numbers | What | The mod |
 |---|---|---|
 | 100000 | Leaving the garage. *Documented by momotori01* | Skips it |
-| 200000 to 200012 | The AC arrives for a sortie, also for an AC test. *Documented by momotori01* | Skips them |
+| 200000 to 200012 | The AC starts up for a sortie. *Documented by momotori01*, also for an AC test. All 44 in sessions 8 to 11 came at the start: 200000 and 200011 in missions, 200010 in arena fights and some missions and trainings, 200012 in training and in missions 3030 and 3430 | Skips them, by a setting of their own since 0.5.4 |
 | 210000 to 250020 | Shared by missions too. 230000, 240000 and 240500 start an arena fight, before 200010. 250020 came at the end of one, before the results. *Seen* | Skips them, but not after the results of a mission that has an ending, nor if the mission cannot be told |
 | 500000, 500010 | `s00_50`. 500000 came in the middle of mission 4030. *Seen* | Skips them like those of the story |
 | From 3200010 | Scenes of the story: 10000020 opens Illegal Entry and 10000010 is in the middle of it. In mission 4030 these are 41100030, and 41100000 and 41100010. *Seen* | Skips them in missions of the story, but not after the results of one with an ending |
@@ -309,6 +309,8 @@ game's own list tells where that is fine.
 | 30000020, 30000040, 30000030 | Coral Release (6020): at the start, 2 seconds after the arrival, and when it is won, before the results. *Seen* | The same |
 
 200010 (in the first arena fight) and 200012 (in training) did not let the player skip them for 5 seconds, which is all they last. *Seen.*
+This does not go by number: 200010 could be skipped in the three arena fights after that. The game asks a flag of the scene, +0x130, which it sets when it
+makes the scene, and bit 2 of the scene's data at +0x30. *Read.* That it has to be watched once is a *guess*.
 The mod forces the skip for all but scenes of the story. For those the game may have a reason. So at the start of a mission there can be two: one of the
 story, which the player may skip, like 10100010 in 2120, and then the arrival.
 
@@ -380,7 +382,8 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | Works in the game |
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
-| `disable_launch_and_return_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it | Works in the game, but broke mission 3430. The change for that is in 0.5.3, to be tested |
+| `disable_launch_and_return_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020 | Works in the game |
+| `disable_arrival_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3 | Works in the game, but broke mission 3430. The change for that is in 0.5.3, to be tested |
 | `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them, and not after the results of a mission with an ending | Works in the game. Missions with an ending are in 0.5.2, to be tested |
 | `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped, unless the mission is one with an ending | Works in the game |
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |

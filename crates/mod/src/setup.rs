@@ -137,9 +137,8 @@ fn wait_for_roguelike(window: Option<(u64, u64)>) {
 
 /// Has the settings applied from now on. All of them depend on the function that runs windows.
 fn install(config: &Config, run_window: Option<u64>, players: Players, record: Option<Record>) {
-    let scenes = config.disable_launch_and_return_scenes || config.disable_mission_scenes;
-    if scenes && players.scenes.is_none() {
-        log!("ERROR: launch, return and mission scenes cannot be skipped");
+    if config.skips_scenes() && players.scenes.is_none() {
+        log!("ERROR: launch, arrival and mission scenes cannot be skipped");
     }
     let movies = config.disable_mission_briefings || config.disable_story_movies;
     if movies && players.movies.is_none() {

@@ -7,9 +7,11 @@ pub struct Config {
     pub disable_tutorials: bool,
     /// Only those that start by themselves.
     pub disable_mission_briefings: bool,
-    /// In real time.
+    /// In real time, like the next two.
     pub disable_launch_and_return_scenes: bool,
-    /// In real time, those of the story. Never the endings.
+    /// The AC starts up at the beginning of a sortie.
+    pub disable_arrival_scenes: bool,
+    /// Those of the story. Never the endings.
     pub disable_mission_scenes: bool,
     /// Never the endings.
     pub disable_story_movies: bool,
@@ -31,6 +33,7 @@ impl Default for Config {
             disable_tutorials: true,
             disable_mission_briefings: true,
             disable_launch_and_return_scenes: true,
+            disable_arrival_scenes: true,
             disable_mission_scenes: true,
             disable_story_movies: true,
             disable_emblem_notifications: true,
@@ -45,6 +48,11 @@ impl Default for Config {
 }
 
 impl Config {
+    /// Whether any scene in real time is to be skipped.
+    pub fn skips_scenes(&self) -> bool {
+        self.disable_launch_and_return_scenes || self.disable_arrival_scenes || self.disable_mission_scenes
+    }
+
     /// Parses INI text. Bad lines keep the default and are returned as warnings.
     pub fn parse(text: &str) -> (Self, Vec<String>) {
         let mut config = Self::default();
@@ -77,6 +85,7 @@ impl Config {
             ("garage", "disable_tutorials") => self.disable_tutorials = boolean(value)?,
             ("garage", "disable_mission_briefings") => self.disable_mission_briefings = boolean(value)?,
             ("garage", "disable_launch_and_return_scenes") => self.disable_launch_and_return_scenes = boolean(value)?,
+            ("garage", "disable_arrival_scenes") => self.disable_arrival_scenes = boolean(value)?,
             ("garage", "disable_mission_scenes") => self.disable_mission_scenes = boolean(value)?,
             ("garage", "disable_story_movies") => self.disable_story_movies = boolean(value)?,
             ("rewards", "disable_emblem_notifications") => self.disable_emblem_notifications = boolean(value)?,
