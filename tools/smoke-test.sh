@@ -132,6 +132,8 @@ WANT
 --- ready
 WANT
     if grep -E 'ERROR: (popup|fixed parts|GiveFixedPart)|was undone' "$other"; then fail "WRONG: ac6-roguelike failed"; fi
+    # Its build for developers logs the commands that still get to it.
+    if grep -q 'developer build' "$other" && ! grep -q 'COMMAND' "$other"; then fail "MISSING: commands in ac6-roguelike"; fi
 else
     echo "not tested next to ac6-roguelike: ROGUELIKE_DLL is not set"
 fi

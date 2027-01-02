@@ -373,6 +373,12 @@ Both mods replace the function that runs windows, and while this one records, al
 - ac6-roguelike makes its changes again when the game undoes them, but leaves alone what holds anything but the original. So the
   hooks on top stay.
 
+**Before 0.5.9, the recorder took the commands away from ac6-roguelike.** It replaced the entry on top of the filter of ac6-roguelike, but handed
+each command on to the game's own function, which it had looked up before, instead of to what the entry held. So nothing got to that
+filter, which blocks free parts and notices lost missions. This needed a build that records, with `write_log` on. *Shown by a test. The session
+that works on ac6-roguelike reported it, after a player had got the MELANDER C3 parts from mission 4010.* Not checked in the game yet.
+Neither log had an error, so "no error" says little about whether the other mod still works.
+
 *Seen in the game with ac6-roguelike 1.3.0:* all hooks went in and neither log has an error, from a new game through a mission, the garage
 and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the game.
 
@@ -443,6 +449,7 @@ Limits that the settings keep to:
 
 Not recorded yet:
 
+- [ ] ac6-roguelike still blocks free parts and notices a lost mission while this mod records (0.5.9)
 - [ ] The start of a mission with the sound turned on early
 - [ ] The scripts of the other missions
 - [ ] Whether a hidden data log is in the archive

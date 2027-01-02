@@ -69,17 +69,19 @@ pub fn find(module: &GameModule, give: u64) -> Result<Place, String> {
     }
 }
 
-/// Calls `observer`, on the game's thread, before each command.
+/// Calls `observer`, on the game's thread, before each command goes to whatever the entry holds now.
 ///
 /// # Safety
 /// `place` must be from [`find`], given the right function.
 pub unsafe fn observe(place: Place, observer: Observer) -> Result<(), String> {
-    // SAFETY: the function starts like a handler, and the caller vouches for it.
-    let original = unsafe { std::mem::transmute::<*const (), Handler>(place.handler as _) };
+    // Not the handler itself: another mod may have put its own function there since it was found, which has to go on working.
+    let current = Process.ptr(place.entry).ok_or("the entry cannot be read")?;
+    // SAFETY: the caller vouches for the entry, so this is the handler or what took its place.
+    let original = unsafe { std::mem::transmute::<*const (), Handler>(current as _) };
     if HOOK.set((original, observer)).is_err() {
         return Err("already replaced".into());
     }
-    // SAFETY: the entry holds the handler, which the replacement hands everything on to.
+    // SAFETY: the replacement hands everything on to what the entry holds.
     unsafe { hook::replace_entry(place.entry, observed as *const ()) }
 }
 
@@ -138,5 +140,63 @@ fn value(at: u64) -> Option<i32> {
         1 => Some(f32::from_bits(number as u32) as i32),
         2 => Some(number),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+
+    /// What a command went through, one digit for each.
+    static PATH: AtomicU64 = AtomicU64::new(0);
+    static ENTRY: AtomicU64 = AtomicU64::new(0);
+
+    fn pass(digit: u64) {
+        PATH.store(PATH.load(SeqCst) * 10 + digit, SeqCst);
+    }
+
+    unsafe extern "system" fn game(_: u64, _: u64, _: u64, _: u64) -> u64 {
+        pass(3);
+        7
+    }
+
+    /// The function that another mod has put in front of the game's.
+    unsafe extern "system" fn other_mod(handler: u64, command: u64, context: u64, a4: u64) -> u64 {
+        pass(2);
+        // SAFETY: the same arguments.
+        unsafe { game(handler, command, context, a4) }
+    }
+
+    extern "system" fn number(_: u64, _: u32) -> u64 {
+        250
+    }
+
+    #[test]
+    fn keeps_what_another_mod_put_there() {
+        let entry = ENTRY.as_ptr() as u64;
+        let place = Place {
+            handler: game as *const () as u64,
+            entry,
+        };
+        ENTRY.store(other_mod as *const () as u64, SeqCst);
+        let observer = |number, _: &dyn Fn() -> Vec<Option<i32>>| {
+            assert_eq!(number, 250);
+            pass(1);
+        };
+        // SAFETY: the entry holds a function for commands.
+        unsafe { observe(place, Box::new(observer)) }.unwrap();
+        let table = [number as *const () as u64; 5];
+        let command = [table.as_ptr() as u64];
+        // SAFETY: the entry holds the replacement, and the command has the functions that it asks for.
+        let result = unsafe {
+            let run = std::mem::transmute::<*const (), Handler>(ENTRY.load(SeqCst) as _);
+            run(0, command.as_ptr() as u64, 0, 0)
+        };
+        assert_eq!(
+            (PATH.load(SeqCst), result),
+            (123, 7),
+            "the observer, the other mod, the game"
+        );
     }
 }
