@@ -1,6 +1,7 @@
 //! Decides which windows are not to open.
 
 use crate::config::Config;
+use crate::progress::Progress;
 
 /// A window that is about to open.
 #[derive(Clone, Copy, Debug)]
@@ -14,7 +15,7 @@ pub struct Opening<'a> {
     pub reward: Option<i32>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Hidden {
     UnlockMessage(i32),
     Tutorial(i32),
@@ -31,47 +32,20 @@ pub enum Hidden {
 const LISTS: [&str; 3] = ["02_Mission_Top", "02_FreeMission_Top", "02_TrainingMission_Top"];
 /// Where in a window the object is that it hands to others as their parent.
 const AS_PARENT: u64 = 0x10;
-/// Windows that mean no mission is going on, and none has just ended.
-const ELSEWHERE: [&str; 3] = ["01_GarageTerminal", "01_GarageTopMenu", "05_000_Title"];
-
-/// Whether a row of `MissionParam` is a mission of the story. The rest are the garage, training and the arena.
-pub(crate) fn is_story(mission: i32) -> bool {
-    (2000..9000).contains(&mission)
-}
-
-/// Whether an ending follows a mission: Shut Down the Closure Satellites, Bring Down the Xylem, and Coral Release.
-pub(crate) fn has_ending(mission: i32) -> bool {
-    (6000..7000).contains(&mission)
-}
-
 #[derive(Debug)]
 pub struct Skips {
     config: Config,
     /// The mission list that opened last.
     list: Option<u64>,
-    /// The mission that is going on, or has just ended.
-    mission: Option<i32>,
 }
 
 impl Skips {
     pub fn new(config: Config) -> Self {
-        Self {
-            config,
-            list: None,
-            mission: None,
-        }
+        Self { config, list: None }
     }
 
-    /// Has to be called for each window that has opened, with the row of the current mission as the game has it.
-    pub fn opened(&mut self, name: &str, window: u64, mission: Option<i32>) {
-        match mission {
-            _ if ELSEWHERE.contains(&name) => self.mission = None,
-            Some(row) if is_story(row) => self.mission = Some(row),
-            // The game may forget the mission before its movie comes.
-            Some(_) => {}
-            // Without knowing it, an ending could be taken for another movie.
-            None => self.mission = None,
-        }
+    /// Has to be called for each window that has opened.
+    pub fn opened(&mut self, name: &str, window: u64) {
         if LISTS.contains(&name) {
             self.list = Some(window);
         } else if self.list == Some(window) {
@@ -81,7 +55,7 @@ impl Skips {
     }
 
     /// Why this window is not to open, or `None` if it may.
-    pub fn hides(&self, opening: &Opening<'_>) -> Option<Hidden> {
+    pub fn hides(&self, opening: &Opening<'_>, progress: &Progress) -> Option<Hidden> {
         let config = &self.config;
         match opening.name {
             "02_Tutorial_Modal" | "02_Tutorial_Toast" => match opening.row? {
@@ -94,7 +68,7 @@ impl Skips {
                 (by_itself && config.disable_mission_briefings).then_some(Hidden::Briefing)
             }
             "01_Movie" => {
-                let mission = self.mission.filter(|m| !has_ending(*m))?;
+                let mission = progress.story()?;
                 config.disable_story_movies.then_some(Hidden::Movie(mission))
             }
             "02_GotReward" => match opening.reward? {
@@ -122,31 +96,26 @@ mod tests {
         }
     }
 
+    /// Outside of any mission.
+    fn hides(skips: &Skips, opening: &Opening<'_>) -> Option<Hidden> {
+        skips.hides(opening, &Progress::default())
+    }
+
     #[test]
     fn hides_movies_but_no_endings() {
         let movie = popup("01_Movie", Some(2000));
-        let mut skips = Skips::new(Config::default());
-        assert_eq!(skips.hides(&movie), None, "no mission yet");
-        skips.opened("02_MissionResult", 0x100, Some(2010));
-        assert_eq!(skips.hides(&movie), Some(Hidden::Movie(2010)));
-        skips.opened("01_060_Caption", 0x200, Some(-1));
-        assert_eq!(skips.hides(&movie), Some(Hidden::Movie(2010)), "the results are over");
-        for ending in [6000, 6010, 6020] {
-            skips.opened("02_MissionResult", 0x100, Some(ending));
-            assert_eq!(skips.hides(&movie), None, "{ending}");
-        }
-        skips.opened("02_MissionResult", 0x100, Some(3011));
-        skips.opened("02_904_NowLoading3", 0x100, None);
-        assert_eq!(skips.hides(&movie), None, "the mission cannot be told");
-        skips.opened("02_MissionResult", 0x100, Some(3011));
-        skips.opened("01_GarageTerminal", 0x100, Some(9001));
-        assert_eq!(skips.hides(&movie), None, "in the garage");
-        let mut off = Skips::new(Config {
+        let skips = Skips::new(Config::default());
+        let off = Skips::new(Config {
             disable_story_movies: false,
             ..Config::default()
         });
-        off.opened("02_MissionResult", 0x100, Some(2010));
-        assert_eq!(off.hides(&movie), None);
+        let mut progress = Progress::default();
+        assert_eq!(skips.hides(&movie, &progress), None, "the mission cannot be told");
+        progress.see(Some(2010));
+        assert_eq!(skips.hides(&movie, &progress), Some(Hidden::Movie(2010)));
+        assert_eq!(off.hides(&movie, &progress), None);
+        progress.see(Some(6010));
+        assert_eq!(skips.hides(&movie, &progress), None, "an ending");
     }
 
     #[test]
@@ -157,7 +126,9 @@ mod tests {
                 reward: Some(kind),
                 ..popup("02_GotReward", None)
             };
-            (0..6).filter_map(|kind| skips.hides(&reward(kind))).collect::<Vec<_>>()
+            (0..6)
+                .filter_map(|kind| hides(&skips, &reward(kind)))
+                .collect::<Vec<_>>()
         };
         assert_eq!(hidden(Config::default()), [Hidden::Blueprint, Hidden::Emblem]);
         let parts = Config {
@@ -168,7 +139,7 @@ mod tests {
         };
         assert_eq!(hidden(parts), [Hidden::Part]);
         let log = popup("02_ArchiveDialog", None);
-        assert_eq!(Skips::new(Config::default()).hides(&log), Some(Hidden::DataLog));
+        assert_eq!(hides(&Skips::new(Config::default()), &log), Some(Hidden::DataLog));
     }
 
     #[test]
@@ -177,19 +148,19 @@ mod tests {
         let menu = popup("02_Tutorial_Modal", Some(2_001_100));
         let hint = popup("02_Tutorial_Toast", Some(1_500_001));
         let all = Skips::new(Config::default());
-        assert_eq!(all.hides(&unlock), Some(Hidden::UnlockMessage(2_103_000)));
-        assert_eq!(all.hides(&menu), Some(Hidden::Tutorial(2_001_100)));
-        assert_eq!(all.hides(&hint), Some(Hidden::Tutorial(1_500_001)));
+        assert_eq!(hides(&all, &unlock), Some(Hidden::UnlockMessage(2_103_000)));
+        assert_eq!(hides(&all, &menu), Some(Hidden::Tutorial(2_001_100)));
+        assert_eq!(hides(&all, &hint), Some(Hidden::Tutorial(1_500_001)));
         let only_unlocks = Skips::new(Config {
             disable_tutorials: false,
             ..Config::default()
         });
-        assert!(only_unlocks.hides(&unlock).is_some() && only_unlocks.hides(&menu).is_none());
+        assert!(hides(&only_unlocks, &unlock).is_some() && hides(&only_unlocks, &menu).is_none());
         let only_tutorials = Skips::new(Config {
             disable_unlock_messages: false,
             ..Config::default()
         });
-        assert!(only_tutorials.hides(&unlock).is_none() && only_tutorials.hides(&menu).is_some());
+        assert!(hides(&only_tutorials, &unlock).is_none() && hides(&only_tutorials, &menu).is_some());
     }
 
     #[test]
@@ -202,7 +173,7 @@ mod tests {
             popup("02_GotReward", Some(2_103_000)),
             popup("01_Movie", None),
         ] {
-            assert_eq!(skips.hides(&opening), None, "{opening:?}");
+            assert_eq!(hides(&skips, &opening), None, "{opening:?}");
         }
     }
 
@@ -215,14 +186,14 @@ mod tests {
             reward: None,
         };
         let mut skips = Skips::new(Config::default());
-        assert_eq!(skips.hides(&from(0x110)), None, "no list yet");
-        skips.opened("02_Mission_Top", 0x100, None);
-        skips.opened("02_Mission_Preparing", 0x200, None);
-        assert_eq!(skips.hides(&from(0x110)), Some(Hidden::Briefing));
-        assert_eq!(skips.hides(&from(0x210)), None, "watched from the sortie screen");
-        skips.opened("02_Mission_Preparing", 0x100, None);
+        assert_eq!(hides(&skips, &from(0x110)), None, "no list yet");
+        skips.opened("02_Mission_Top", 0x100);
+        skips.opened("02_Mission_Preparing", 0x200);
+        assert_eq!(hides(&skips, &from(0x110)), Some(Hidden::Briefing));
+        assert_eq!(hides(&skips, &from(0x210)), None, "watched from the sortie screen");
+        skips.opened("02_Mission_Preparing", 0x100);
         assert_eq!(
-            skips.hides(&from(0x110)),
+            hides(&skips, &from(0x110)),
             None,
             "the sortie screen took the list's place"
         );

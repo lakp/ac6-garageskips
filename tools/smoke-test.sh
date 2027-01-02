@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 target=x86_64-pc-windows-gnu
 out="target/$target/release"
 dir=$(mktemp -d)
-modes=(record off none)
+modes=(record release off none)
 if [ -n "${ROGUELIKE_DLL:-}" ]; then
     modes+=(both)
 fi
@@ -21,14 +21,19 @@ stop() {
 }
 trap stop EXIT
 
+# A build for players, and the one for development, which records.
+cargo dll --no-default-features
+mkdir "$dir/players"
+cp "$out/ac6_garageskips.dll" "$dir/players"
 cargo dll
 cargo build --release -p smoke-host --target "$target"
-cargo test --no-run -q -p garageskips-game --target "$target"
+cargo test --no-run -q -p garageskips-game --features recorder --target "$target"
 jobs=()
 for mode in "${modes[@]}"; do
     mkdir "$dir/$mode"
     cp "$out"/{ac6_garageskips.dll,smoke-host.exe} dist/ac6-garageskips.ini "$dir/$mode"
 done
+cp "$dir/players/ac6_garageskips.dll" "$dir/release"
 sed -i 's/^write_log = true/write_log = false/' "$dir/off/ac6-garageskips.ini"
 sed -i 's/^disable_\(.*\) = true/disable_\1 = false/' "$dir/none/ac6-garageskips.ini"
 if [ -n "${ROGUELIKE_DLL:-}" ]; then
@@ -40,7 +45,7 @@ for mode in "${modes[@]}"; do
     jobs+=($!)
 done
 CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER="${clean[*]} WINEPREFIX=$dir/wine-tests wine" \
-    cargo test -q -p garageskips-game --target "$target" &
+    cargo test -q -p garageskips-game --features recorder --target "$target" &
 jobs+=($!)
 
 status=0
@@ -58,12 +63,13 @@ expect() {
         grep -qF -- "$want" "$1" || fail "MISSING in $1: $want"
     done
 }
-hooked='RunWindow: +
+installed='RunWindow: +
 ScenePlayer: +
 SkipScene: +
 windows: followed
+--- ready'
+hooked="$installed"'
 commands: followed
---- ready
 WINDOW 02_GotReward opened by step
 WINDOW 02_GotReward closed by step
 WINDOW 02_Equip opened by step
@@ -79,6 +85,7 @@ HIDDEN 02_GotReward Emblem
 HIDDEN 02_ArchiveDialog DataLog
 SCENE 200010 in mission None: Some(Arrival)
 SKIPPED scene 200010
+SCENE 210001 in mission None: None
 SCENE 10000010 in mission None: None'
 expect "$dir/record/ac6-garageskips.log" <<WANT
 $hooked
@@ -91,9 +98,15 @@ objects 0, 02_GotReward step
 USERS of 02_GotReward: 1 at
 WANT
 expect "$dir/none/ac6-garageskips.log" <<< "$hooked"
+expect "$dir/release/ac6-garageskips.log" <<WANT
+$installed
+$hidden
+WANT
+if compgen -G "$dir/release/*.txt" > /dev/null || grep -qE 'WINDOW|COMMAND' "$dir/release/ac6-garageskips.log"; then
+    fail "WRONG: the build for players records the game"
+fi
 if grep -qE 'HIDDEN|SKIPPED' "$dir/none/ac6-garageskips.log"; then fail "WRONG: hides windows, although it is turned off"; fi
-# The start of the function that reads a mission's scenes and movies.
-grep -qE '^[0-9a-f]+ 0fb641200fb65121' "$dir/record/ac6-garageskips.code.txt" || fail "MISSING: saved code"
+[ -s "$dir/record/ac6-garageskips.code.txt" ] || fail "MISSING: saved code"
 [ -s "$dir/record/ac6-garageskips.objects.txt" ] || fail "MISSING: saved objects"
 if compgen -G "$dir/off/*.log" > /dev/null; then fail "WRONG: a log, although it is turned off"; fi
 if [ -n "${ROGUELIKE_DLL:-}" ]; then

@@ -148,21 +148,6 @@ mod host {
         ".byte 0x45, 0x33, 0xC0, 0x41, 0x8D, 0x50, 0x02, 0x48, 0x8D, 0x4C, 0x24, 0x50",
         "call create_step",
         "ret",
-        // extern "system" fn(row): reads which scenes and movies a mission has.
-        ".p2align 4",
-        ".globl read_mission",
-        ".seh_proc read_mission",
-        "read_mission:",
-        ".seh_endprologue",
-        "movzx eax, byte ptr [rcx + 0x20]",
-        "movzx edx, byte ptr [rcx + 0x21]",
-        "add eax, edx",
-        "mov edx, [rcx + 0x124]",
-        "add eax, edx",
-        "mov edx, [rcx + 0x12c]",
-        "add eax, edx",
-        "ret",
-        ".seh_endproc",
         on_run = sym on_run,
         on_create = sym on_create,
         on_command = sym on_command,
@@ -177,7 +162,6 @@ mod host {
         fn create_site();
         fn skip_site();
         fn handle_command(handler: *const Handler, command: *const Command, context: *const u8);
-        fn read_mission(row: *const u8) -> u32;
         fn LoadLibraryA(name: *const u8) -> *mut c_void;
     }
 
@@ -427,7 +411,9 @@ mod host {
         }
         for _ in 0..300 {
             sleep(Duration::from_millis(100));
-            if log().contains("looking for these took") {
+            let log = log();
+            let recorded = mode == "release" || log.contains("looking for these took");
+            if log.contains("--- ready") && recorded {
                 return;
             }
         }
@@ -435,17 +421,15 @@ mod host {
     }
 
     pub fn main() {
-        let mode = std::env::args().nth(1).expect("record, off, none or both");
+        let mode = std::env::args().nth(1).expect("record, release, off, none or both");
         black_box((
             create_site as *const (),
             skip_site as *const (),
             addr_of!(EQUIP),
             addr_of!(REWARD),
         ));
-        let row = [1u8; 0x160];
-        // SAFETY: as long as a row, and both names are null-terminated.
+        // SAFETY: both names are null-terminated.
         unsafe {
-            assert_ne!(read_mission(row.as_ptr()), 0);
             if mode == "both" {
                 assert!(!LoadLibraryA(c"ac6_roguelike.dll".as_ptr().cast()).is_null());
             }
@@ -473,6 +457,7 @@ mod host {
         // Nothing tells which mission it follows, so it could be an ending.
         show(black_box(&MOVIE), 2000, window, false);
         assert_eq!(play(200_010), hides, "the arrival in a mission");
+        assert!(!play(210_001), "it could be an ending, as the mission cannot be told");
         assert!(!play(10_000_010), "a story scene, and the mission cannot be told");
         run_command([226, 2_101_030, 0]);
         run_command([1, 91_000_000, 0]);

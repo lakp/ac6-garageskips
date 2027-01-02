@@ -4,10 +4,22 @@
 //! function that returns the new step.
 
 use crate::hook;
+use crate::locate::{Lead, Section, Site};
 use crate::process::Process;
 use garageskips_core::memory::Memory;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::OnceLock;
+
+/// Makes a step of a menu.
+pub const CREATE_STEP: &str = "CreateMenuStep";
+pub const SITE: Site = Site {
+    pattern: "48 83 C1 10 48 8D 54 24 60 E8 ?? ?? ?? ?? 4C 8B F0 48 8B 7B 50 48 3B 38",
+    leads: &[Lead {
+        name: CREATE_STEP,
+        operand: Some(10),
+        to: Section::Code,
+    }],
+};
 
 /// `Step** (const StdFunction*, Step** out, ...)`: calls a stored function.
 type CreateStep = unsafe extern "system" fn(u64, u64, u64, u64) -> u64;

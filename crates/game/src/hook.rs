@@ -2,9 +2,10 @@
 
 use crate::process::Process;
 use garageskips_core::memory::Memory;
+use garageskips_core::sync::lock;
 use retour::RawDetour;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
-use std::sync::{Mutex, PoisonError};
 use windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache;
 use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
@@ -38,7 +39,7 @@ pub unsafe fn install(address: u64, replacement: *const (), prepare: impl FnOnce
         && address.is_multiple_of(8)
     {
         let patch = Patch { address, before, after };
-        PATCHES.lock().unwrap_or_else(PoisonError::into_inner).push(patch);
+        lock(&PATCHES).push(patch);
     }
     Ok(())
 }
@@ -61,14 +62,14 @@ pub unsafe fn replace_entry(slot: u64, replacement: *const ()) -> Result<(), Str
         before,
         after,
     };
-    PATCHES.lock().unwrap_or_else(PoisonError::into_inner).push(patch);
+    lock(&PATCHES).push(patch);
     Ok(())
 }
 
 /// Makes the changes again that the game has undone, and returns where they are. Places that hold
 /// anything but their original contents are left alone.
 pub fn repair() -> Vec<u64> {
-    let patches = PATCHES.lock().unwrap_or_else(PoisonError::into_inner);
+    let patches = lock(&PATCHES);
     // SAFETY: the address was read before, and the game's executable is never unloaded.
     let word = |p: &Patch| unsafe { AtomicU64::from_ptr(p.address as *mut u64) };
     let undone = patches.iter().filter(|p| word(p).load(SeqCst) == p.before);

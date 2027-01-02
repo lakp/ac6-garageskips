@@ -15,13 +15,6 @@ pub enum Change {
 }
 
 impl Windows {
-    pub const fn new() -> Self {
-        Self {
-            frame: 0,
-            open: Vec::new(),
-        }
-    }
-
     /// Has to be called each time a window has run. Returns what is new about it.
     pub fn ran(&mut self, step: u64, still_open: bool) -> Option<Change> {
         let place = self.open.iter().position(|w| w.0 == step);
@@ -57,7 +50,7 @@ mod tests {
 
     #[test]
     fn reports_windows_once() {
-        let mut w = Windows::new();
+        let mut w = Windows::default();
         assert_eq!(w.ran(1, false), None, "it never opened");
         assert_eq!(w.ran(1, true), Some(Change::Opened));
         assert_eq!(w.ran(2, true), Some(Change::Opened));
@@ -70,7 +63,7 @@ mod tests {
 
     #[test]
     fn forgets_windows_that_stop_running() {
-        let mut w = Windows::new();
+        let mut w = Windows::default();
         w.ran(1, true);
         w.ran(2, true);
         for _ in 0..3 {

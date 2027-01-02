@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+# What only serves to record the game.
+recorder = []
+
 [target.'cfg(windows)'.dependencies]
 garageskips-core.workspace = true
 from-singleton.workspace = true

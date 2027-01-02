@@ -9,6 +9,11 @@ publish.workspace = true
 name = "ac6_garageskips"
 crate-type = ["cdylib"]
 
+[features]
+default = ["recorder"]
+# Records the game while `write_log` is on, for development.
+recorder = ["garageskips-game/recorder"]
+
 [target.'cfg(windows)'.dependencies]
 garageskips-core.workspace = true
 garageskips-game.workspace = true

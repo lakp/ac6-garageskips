@@ -4,12 +4,25 @@
 //! its class's table. That entry is replaced here, not the function's code.
 
 use crate::hook;
-use crate::locate;
+use crate::locate::{Lead, Section, Site};
 use crate::module::GameModule;
 use crate::process::Process;
+use crate::survey;
 use garageskips_core::memory::Memory;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::OnceLock;
+
+/// Gives the player a part at a fixed point in the story. One of the commands leads to it.
+pub const GIVE_FIXED: &str = "GiveFixedPart";
+pub const SITE: Site = Site {
+    pattern: "40 55 56 57 48 83 EC 30 48 C7 44 24 20 FE FF FF FF 48 89 5C 24 50 0F B6 EA 48 8B F9 32 DB \
+                  48 8B 05 ?? ?? ?? ?? 48 8B 70 40 48 85 F6 0F 84 ?? ?? ?? ?? 48 8D 44 24 60",
+    leads: &[Lead {
+        name: GIVE_FIXED,
+        operand: None,
+        to: Section::Code,
+    }],
+};
 
 /// `void (Handler*, Command*, Context*)`
 type Handler = unsafe extern "system" fn(u64, u64, u64, u64) -> u64;
@@ -36,9 +49,9 @@ pub struct Place {
     pub entry: u64,
 }
 
-/// Finds them. `give` is the function that one of the commands leads to: the one that gives a fixed part.
+/// Finds them. `give` is the function at [`SITE`].
 pub fn find(module: &GameModule, give: u64) -> Result<Place, String> {
-    let callers = locate::callers(module, &[give]);
+    let callers = survey::callers(module, &[give]);
     let handlers: Vec<_> = callers.iter().copied().filter(|f| is_handler(*f)).collect();
     let [handler] = handlers[..] else {
         return Err(format!(
@@ -47,7 +60,7 @@ pub fn find(module: &GameModule, give: u64) -> Result<Place, String> {
             callers.len()
         ));
     };
-    let mut entries = locate::pointers(module, handler);
+    let mut entries = survey::pointers(module, handler);
     // The first entry of the table, just before this one, is a function too.
     entries.retain(|e| Process.u64(e - 8).is_some_and(|f| module.is_code(f)));
     match entries[..] {

@@ -1,8 +1,31 @@
 //! The game's player for real-time scenes, `CSRemo`.
 
+use crate::locate::{Lead, Section, Site};
 use crate::module::GameModule;
 use crate::process::Process;
 use garageskips_core::memory::Memory;
+use garageskips_core::scenes::Scene;
+
+/// Where the pointer to the player for scenes is.
+pub const SCENE_PLAYER: &str = "ScenePlayer";
+/// Asks that player to skip the scene, for the key that does it.
+pub const SKIP_SCENE: &str = "SkipScene";
+/// The one place that skips a scene and then closes the window with the key.
+pub const SITE: Site = Site {
+    pattern: "48 8D 54 24 50 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 45 33 C0 41 8D 50 02 48 8D 4C 24 50 E8",
+    leads: &[
+        Lead {
+            name: SCENE_PLAYER,
+            operand: Some(8),
+            to: Section::Data,
+        },
+        Lead {
+            name: SKIP_SCENE,
+            operand: Some(13),
+            to: Section::Code,
+        },
+    ],
+};
 
 /// `bool (CSRemo*, const int* number)`: asks for the scene to be skipped, as the key for it does. The game refuses if the
 /// scene is not to be skipped. -1 means whichever is playing.
@@ -19,15 +42,6 @@ const SKIPPED: i32 = 0x1000;
 /// In a node of the list: the scene. In that: its number.
 const SCENE: u64 = 0x10;
 const NUMBER: u64 = 0xB8;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Scene {
-    pub number: i32,
-    /// Before that it is only getting ready.
-    pub on_screen: bool,
-    /// It was skipped already, by the player or the mod.
-    pub skipped: bool,
-}
 
 #[derive(Clone, Debug)]
 pub struct Player {

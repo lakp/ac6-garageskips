@@ -5,6 +5,7 @@ use super::describe;
 use super::files::object_saver;
 use crate::log;
 use garageskips_core::memory::Memory;
+use garageskips_core::sync::lock;
 use garageskips_core::texts;
 use garageskips_core::watch::{Muter, Verdict};
 use garageskips_game::commands::Observer;
@@ -13,7 +14,7 @@ use garageskips_game::module::GameModule;
 use garageskips_game::process::Process;
 use garageskips_game::windows::Event;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 /// Logs each kind of menu step a few times, and saves the code that creates and runs it.
 pub fn steps(module: &GameModule, code: &SharedSaver) -> impl Fn(Step) + Send + Sync + use<> {
@@ -36,7 +37,7 @@ pub fn steps(module: &GameModule, code: &SharedSaver) -> impl Fn(Step) + Send + 
                 held.join(", "),
                 last(verdict)
             );
-            let mut code = code.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut code = lock(&code);
             code.save(&game, s.creator, 3);
             // The function that runs a step is the third in its table.
             if let Some(run) = Process.ptr(s.step).and_then(|table| Process.ptr(table + 0x10)) {
@@ -48,55 +49,49 @@ pub fn steps(module: &GameModule, code: &SharedSaver) -> impl Fn(Step) + Send + 
 }
 
 /// Logs windows. Those that the mod may have to hide are never muted, and what belongs to them is saved.
-pub fn window_events(module: &GameModule, code: &SharedSaver) -> impl Fn(Event) + Send + Sync + use<> {
+pub fn window_events(module: &GameModule, code: &SharedSaver) -> impl FnMut(&Event) + Send + use<> {
     const LOGGED: u32 = 10;
     /// Of each window, save what belongs to it this often.
     const SAVED: u32 = 8;
     let game = module.clone();
-    let classes = Mutex::new(class_saver(module, code));
-    let objects = Mutex::new(object_saver(module));
-    let state = Mutex::new((Muter::new(LOGGED), Muter::new(SAVED), HashMap::new()));
-    move |event| {
-        let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-        let (shown, saved, names) = &mut *state;
-        match event {
-            Event::Opened {
-                name,
-                step,
-                window,
-                parent,
-            } => {
-                let wanted = texts::is_wanted(&name);
-                let verdict = if wanted {
-                    Verdict::Log
-                } else {
-                    shown.check(name.clone())
-                };
-                if verdict == Verdict::Skip {
-                    return;
-                }
-                log!(
-                    "WINDOW {name} opened by step {step:x}: {}, parent {}{}",
-                    describe(&game, window),
-                    describe(&game, parent),
-                    last(verdict)
-                );
-                let classes = classes.lock().unwrap_or_else(PoisonError::into_inner);
-                for table in [step, window, parent].into_iter().filter_map(|o| Process.ptr(o)) {
-                    let _ = classes.send(table);
-                }
-                if wanted && saved.check(name.clone()) != Verdict::Skip {
-                    let objects = objects.lock().unwrap_or_else(PoisonError::into_inner);
-                    for (what, object) in [("step", step), ("window", window), ("parent", parent)] {
-                        let _ = objects.send((format!("{name} {what} {object:x}"), object));
-                    }
-                }
-                names.insert(step, name);
+    let (classes, objects) = (class_saver(module, code), object_saver(module));
+    let (mut shown, mut saved) = (Muter::new(LOGGED), Muter::new(SAVED));
+    let mut names = HashMap::new();
+    move |event| match event {
+        &Event::Opened {
+            ref name,
+            step,
+            window,
+            parent,
+        } => {
+            let wanted = texts::is_wanted(name);
+            let verdict = if wanted {
+                Verdict::Log
+            } else {
+                shown.check(name.clone())
+            };
+            if verdict == Verdict::Skip {
+                return;
             }
-            Event::Closed { step, status } => {
-                if let Some(name) = names.remove(&step) {
-                    log!("WINDOW {name} closed by step {step:x}, status {status:#x}");
+            log!(
+                "WINDOW {name} opened by step {step:x}: {}, parent {}{}",
+                describe(&game, window),
+                describe(&game, parent),
+                last(verdict)
+            );
+            for table in [step, window, parent].into_iter().filter_map(|o| Process.ptr(o)) {
+                let _ = classes.send(table);
+            }
+            if wanted && saved.check(name.clone()) != Verdict::Skip {
+                for (what, object) in [("step", step), ("window", window), ("parent", parent)] {
+                    let _ = objects.send((format!("{name} {what} {object:x}"), object));
                 }
+            }
+            names.insert(step, name.clone());
+        }
+        Event::Closed { step, status } => {
+            if let Some(name) = names.remove(step) {
+                log!("WINDOW {name} closed by step {step:x}, status {status:#x}");
             }
         }
     }
@@ -111,7 +106,7 @@ pub fn command_log() -> Observer {
     let muters = Mutex::new((Muter::new(10), Muter::new(300)));
     Box::new(move |number, values| {
         let verdict = {
-            let mut muters = muters.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut muters = lock(&muters);
             match number {
                 POPUP => Verdict::Log,
                 TALK => muters.1.check(number),

@@ -2,14 +2,23 @@
 #![cfg(windows)]
 
 pub mod app;
-pub mod capture;
-pub mod commands;
-pub mod extent;
 pub mod hook;
 pub mod locate;
-pub mod menu;
 pub mod module;
-pub mod objects;
 pub mod process;
 pub mod scenes;
 pub mod windows;
+
+// Only to record the game.
+#[cfg(feature = "recorder")]
+pub mod capture;
+#[cfg(feature = "recorder")]
+pub mod commands;
+#[cfg(feature = "recorder")]
+pub mod extent;
+#[cfg(feature = "recorder")]
+pub mod menu;
+#[cfg(feature = "recorder")]
+pub mod objects;
+#[cfg(feature = "recorder")]
+pub mod survey;

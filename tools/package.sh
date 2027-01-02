@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Builds the DLL and zips it with its settings and me3 profile into target/.
+# Builds the DLL and zips it with its settings and me3 profile into target/. Hands its arguments on to cargo:
+# --no-default-features leaves out the recorder.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cargo dll
+cargo dll "$@"
 python3 - <<'PY'
 import re
 import zipfile

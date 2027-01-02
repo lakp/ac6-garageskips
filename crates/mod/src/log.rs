@@ -1,9 +1,10 @@
 //! `ac6-garageskips.log`, next to the DLL. The previous session's files are kept once.
 
+use garageskips_core::sync::lock;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 static LOG: OnceLock<(Instant, Mutex<File>)> = OnceLock::new();
@@ -29,10 +30,7 @@ pub fn create(ending: &str) -> std::io::Result<File> {
 pub fn write(args: std::fmt::Arguments<'_>) {
     if let Some((start, file)) = LOG.get() {
         let line = format!("[{:9.3}] {args}\n", start.elapsed().as_secs_f64());
-        let _ = file
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .write_all(line.as_bytes());
+        let _ = lock(file).write_all(line.as_bytes());
     }
 }
 

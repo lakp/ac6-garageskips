@@ -58,6 +58,10 @@ to the last. This is plain data, so it needs no hook. The mod checks every half 
 makes the change on the game's thread. *Seen in the game:* no voice line was played in the garage, and its messages, popups and
 menu came as usual. The script was loaded twice in that session, and changed both times.
 
+Up to 0.4.0 the change was made when a command or a window ran, whichever came first. Since 0.4.1 it is only made when a window runs, and the
+hook for commands only serves to record. In four recordings, six windows such as `01_060_Caption` and `01_LetterBox` opened with
+the title and never closed. *Seen.* So one most likely runs in every frame, during loading too. *Guess.* That the change still comes in time is to be tested in the game.
+
 **0x7fffffda also fades the screen**, out and back in, and turns flag 3920 on in state 4. The group that calls it uses the flag to tell
 whether the screen is back already: if the flag is off, it fades in by itself, as it does without a conversation, and if it is on, it
 only turns it off again. So the flag has to **stay off** when the whole conversation is skipped, or the screen could stay black. *Read.*
@@ -199,10 +203,12 @@ come after the results and before the garage. The step is made by +0x1024110, wh
 | 2010 | Attack the Watchpoint (2050) |
 | 2020 | Steal the Survey Data (3011) |
 
-Its step ends with status 2 when the player skips it. *Seen.* The numbers of the endings are unknown, so 0.3 goes by the mission instead: it
+Its step ends with status 2 when the player skips it. *Seen.* The numbers of the endings are unknown, so the mod goes by the mission instead: it
 hides no movie after Shut Down the Closure Satellites (6000), Bring Down the Xylem (6010) and Coral Release (6020), and none if it
 cannot tell the mission. The row of the current mission is in the singleton `CSEventState`, at +0x24. *Read in ac6-roguelike, which uses it.* As the
-game may forget it before the movie comes, the mod keeps the last one until the garage opens.
+game may forget it before the movie comes, the mod keeps the last one until the garage opens. Movies and scenes go by the same one since 0.4.1.
+In 0.4.0 scenes went by what the game had at that moment, so a shared scene before an ending would have been skipped once the game
+had forgotten the mission.
 
 +0x4f2ecf8 leads to the object that plays movies: +0x16ee7d0 starts one by its number, +0x16ee5e0 seems to tell whether one is
 playing, and the skip key calls +0x16ef2b0. None of this is used for launch scenes. *Read.*
@@ -249,7 +255,7 @@ scene's camera is on the screen. So the game goes on as if the player had presse
 |---|---|---|
 | 100000 | Leaving the garage. *Documented by momotori01* | Skips it |
 | 200000 to 200012 | The AC arrives for a sortie, also for an AC test. *Documented by momotori01* | Skips them |
-| 210000 to 250020 | Shared by missions too, as their files are also `s00`. Probably other launches and returns. *Guess* | Skips them, but not in the missions that have an ending |
+| 210000 to 250020 | Shared by missions too, as their files are also `s00`. Probably other launches and returns. *Guess* | Skips them, but not in or after a mission that has an ending, nor if the mission cannot be told |
 | 500000, 500010 | `s00_50`. Unknown | Plays them |
 | From 3200010 | Scenes of the story | Skips one only if it is the opening of a mission |
 
@@ -276,13 +282,13 @@ The log has each scene with its number, the mission and what the mod takes it fo
 
 ## Finding these after an update
 
-The patterns for +0xaf40d0 (gives fixed parts), +0xd428b0 and +0xd61af0 are in `crates/game/src/locate.rs`. Each gave exactly one
-match. One pattern for the place at +0xf544f7 gives both the pointer to `CSRemo` and the function that skips, also with one match in the
+Each pattern is next to the code that uses the place, in `crates/game/src`: +0xd61af0 in `windows.rs`, the scenes in `scenes.rs`, and, only for the
+recorder, +0xaf40d0 (gives fixed parts) in `commands.rs` and +0xd428b0 in `menu.rs`. Each gave exactly one match. One pattern for the place at +0xf544f7 gives both the pointer to `CSRemo` and the function that skips, also with one match in the
 recorded code. The handler for commands is the function in a class's table that calls +0xaf40d0.
 
 ## Working next to ac6-roguelike
 
-Both mods replace the entry for commands and the function that runs windows, and the order matters:
+Both mods replace the function that runs windows, and while this one records, also the entry for commands. The order matters:
 
 - ac6-roguelike finds the entry by the address in it. If this mod is first, it does not find it.
 - So this mod looks up everything as soon as the game's window is there, waits until the start of +0xd61af0 has changed, and
@@ -304,7 +310,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Have the first state of a group lead to its last (0.2) | Works |
 | Lead around the scenes of the garage (0.3) | Fits the recorded script, not seen in the game yet |
 | Ask the game to skip a scene, with the function that its key uses (0.4) | Works in the stand-in for the game, not seen in the game yet |
-| Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter |
+| Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter. Removed in 0.4.1 |
 
 ## How each setting is to work
 

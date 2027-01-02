@@ -2,8 +2,9 @@
 #![cfg(windows)]
 
 mod log;
+#[cfg(feature = "recorder")]
 mod recorder;
-mod scenes;
+mod session;
 mod setup;
 mod voices;
 
@@ -72,5 +73,5 @@ fn run(config: &Config) {
     if !shared {
         std::thread::sleep(DELAY);
     }
-    setup::run(&module, config, version == TESTED, shared);
+    setup::run(&module, config, shared);
 }
