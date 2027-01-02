@@ -307,6 +307,8 @@ Since 0.5.8, when a startup scene ends before it appears, the mod turns the volu
 until the world appears, for 5 seconds at most. It also sets the seconds to their limit, so that the game lets go by itself. That this
 is all that cuts off the words is a *guess*. The log has a line `SOUND` for it, which
 tells whether the game held back any sound. 0.5.8 and 0.5.9 also logged how long the game would have taken.
+In session 15 the game held sound back in three of seven starts: missions 2010 and 4010, and training 9100. It did not in mission 6020
+and three arena fights, where another scene had come just before. But one had in 2010 too. *Seen.* So both parts are needed, as far as can be told.
 
 **Scenes of a return:** `returnCutsceneIdx` names them, but none was ever seen. In sessions 8 to 12 there were 95 scenes that belong to no
 mission in particular, and all of them were launches, arrivals or parts of arena fights. The player knows of none either. So no setting
@@ -398,7 +400,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Ask the game to skip a scene, with the function that its key uses (0.4) | Works for some scenes, a second after they appear. The mod took the result of the function for an answer, which it is not |
 | Force the skip, and make the screen black at once (0.5) | Works. Scenes are over within 50 ms, but the mod waited for the loading screen to close, and until then they could be seen |
 | Set the flag for skipping before the scene appears (0.5.2) | Works. Launch and arrival scenes are over without having been on the screen. But mission 3430 never started, as its script waits for a scene |
-| Turn the sound on before the world appears (0.5.8) | Works in the game, as the player reported. Which of its two parts makes the difference is unknown |
+| Turn the sound on before the world appears (0.5.8) | Works in the game, as the player reported. Both of its parts had something to do in session 15 |
 | Ask again every 50 ms, up to 100 times, if the game refuses to skip a scene (0.5) | Never helped. Removed in 0.5.6 |
 | Have scripts of missions not wait for a scene (0.5.3) | Works. Mission 3430 starts, and 3230 still does |
 | Hide the window of a movie (0.2 for briefings, 0.3 for others) | The movie plays later, without its window |
@@ -450,14 +452,14 @@ Limits that the settings keep to:
 | 12 | This mod, 0.5.4, and ac6-roguelike 1.3.0 | Missions 3430, 3230, 3500, 4000 and 4010 without their scenes. Mission 3430 works again |
 | 13 | This mod, 0.5.7, and ac6-roguelike 1.3.0 | The player saw no issues. The log is of a later start that only got to the title. The scripts are of the session before it: those of the garage and mission 3430 were changed. They also have another mission, `t010620000`, which needs no change |
 | 14 | This mod, 0.5.9 | The player reported that all works. There are no logs of it |
+| 15 | This mod, 0.5.10, and ac6-roguelike 1.3.1 | Missions 2010, and 6020 and 4010 in replay, all won with a testing key, training and three arena fights. No errors, and no hook was undone. Mission 4010 gave no fixed part by command, and no mission was lost, so nothing tells yet whether ac6-roguelike gets the commands |
 
 Not recorded yet:
 
 - [ ] A log of ac6-roguelike that shows it blocking a free part and noticing a lost mission while this mod records (0.5.9)
-- [ ] A log of the start of a mission with the sound turned on early: whether the game holds back any sound then
 - [ ] The scripts of the other missions
 - [ ] Whether a hidden data log is in the archive
-- [ ] An ending
+- [ ] An ending. Coral Release was won in mission replay again in session 15, and the garage followed its results
 
 ## Finding out more
 
