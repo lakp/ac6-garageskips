@@ -20,7 +20,7 @@ pub enum Kind {
     /// The AC leaves the garage.
     Launch,
     /// It starts up at the beginning of a sortie.
-    Arrival,
+    Startup,
     /// Another one that belongs to no mission in particular.
     Shared,
     /// A part of the story, at the start of a mission or in the middle of it.
@@ -31,7 +31,7 @@ pub enum Kind {
 pub fn kind(number: i32, progress: &Progress) -> Option<Kind> {
     match number / 10_000 {
         10 => Some(Kind::Launch),
-        20 => Some(Kind::Arrival),
+        20 => Some(Kind::Startup),
         // Not all of these are known, so none is skipped where an ending could be among them.
         21..=25 => (!progress.is_at_end()).then_some(Kind::Shared),
         50 | 100.. => (progress.is_in_story() && !progress.is_at_end()).then_some(Kind::Story),
@@ -42,8 +42,8 @@ pub fn kind(number: i32, progress: &Progress) -> Option<Kind> {
 impl Kind {
     pub fn is_wanted(self, config: &Config) -> bool {
         match self {
-            Self::Launch | Self::Shared => config.disable_launch_and_return_scenes,
-            Self::Arrival => config.disable_arrival_scenes,
+            Self::Launch | Self::Shared => config.disable_launch_scenes,
+            Self::Startup => config.disable_startup_scenes,
             Self::Story => config.disable_mission_scenes,
         }
     }
@@ -115,7 +115,7 @@ mod tests {
     fn knows_scenes_that_missions_share() {
         for (number, expected) in [
             (100_000, Some(Kind::Launch)),
-            (200_011, Some(Kind::Arrival)),
+            (200_011, Some(Kind::Startup)),
             (210_001, Some(Kind::Shared)),
             (250_020, Some(Kind::Shared)),
             (0, None),
@@ -137,7 +137,7 @@ mod tests {
             for number in [210_001, 500_000, 60_100_010] {
                 assert_eq!(kind(number, &progress), None, "{number} {row:?}");
             }
-            assert_eq!(kind(200_011, &progress), Some(Kind::Arrival));
+            assert_eq!(kind(200_011, &progress), Some(Kind::Startup));
         }
     }
 
@@ -158,28 +158,28 @@ mod tests {
     #[test]
     fn each_setting_skips_its_own_kind() {
         let none = Config {
-            disable_launch_and_return_scenes: false,
-            disable_arrival_scenes: false,
+            disable_launch_scenes: false,
+            disable_startup_scenes: false,
             disable_mission_scenes: false,
             ..Config::default()
         };
         let launch = Config {
-            disable_launch_and_return_scenes: true,
+            disable_launch_scenes: true,
             ..none.clone()
         };
         let arrival = Config {
-            disable_arrival_scenes: true,
+            disable_startup_scenes: true,
             ..none.clone()
         };
         let story = Config {
             disable_mission_scenes: true,
             ..none.clone()
         };
-        let all = [Kind::Launch, Kind::Arrival, Kind::Shared, Kind::Story];
+        let all = [Kind::Launch, Kind::Startup, Kind::Shared, Kind::Story];
         for (config, expected) in [
             (&none, &[][..]),
             (&launch, &[Kind::Launch, Kind::Shared]),
-            (&arrival, &[Kind::Arrival]),
+            (&arrival, &[Kind::Startup]),
             (&story, &[Kind::Story]),
             (&Config::default(), &all),
         ] {

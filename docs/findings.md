@@ -280,7 +280,7 @@ began 1.5 seconds after the loading screen opened, in others 2 to 5 seconds, so 
 the script ends this group first, and the arrival follows about 60 ms later.
 
 Since 0.5.3 the mod changes this condition in all scripts of missions to `f321() <= 1`, which is always true. That is one byte, 0x95 to 0x91, in the formula
-`82 41 01 00 00 84 a6 41 95 a1`. Of 32 recorded scripts of missions, 3430 and 3230 have it. In 3230 (`t010680000`) a group that runs beside the
+`82 41 01 00 00 84 a6 41 95 a1`. Of 34 recorded scripts of missions, 3430 and 3230 have it. In 3230 (`t010680000`) a group that runs beside the
 others has it, and what follows is the same command that runs on the way without waiting. Scripts that no session recorded could wait in another way.
 
 **Scenes show before the loading screen has closed.** The windows for loading only close once they have faded out. Scenes start about 1.2 seconds
@@ -293,6 +293,10 @@ window, a part of each scene could be seen. +0x126e930 decides when to show the 
 
 So a scene that ends before it appears leads to the last of these.
 
+**Scenes of a return:** `returnCutsceneIdx` names them, but none was ever seen. In sessions 8 to 12 there were 95 scenes that belong to no
+mission in particular, and all of them were launches, arrivals or parts of arena fights. The player knows of none either. So no setting
+speaks of them.
+
 **Keeping a scene from starting** is something the game can do too: +0x11f1340 makes scenes, and leaves one out if the manager's flag
 0x80000 is set and the scene's row in a table has a byte at +0x28. That is most likely `isRetryPlayCancel` in `CutsceneMapIdParam`, for a retry
 from a checkpoint. *Guess.* The mod does not use it: whatever waits for the end of a scene may then wait forever, and only the
@@ -301,7 +305,7 @@ game's own list tells where that is fine.
 | Numbers | What | The mod |
 |---|---|---|
 | 100000 | Leaving the garage. *Documented by momotori01* | Skips it |
-| 200000 to 200012 | The AC starts up for a sortie. *Documented by momotori01*, also for an AC test. All 44 in sessions 8 to 11 came at the start: 200000 and 200011 in missions, 200010 in arena fights and some missions and trainings, 200012 in training and in missions 3030 and 3430 | Skips them, by a setting of their own since 0.5.4 |
+| 200000 to 200012 | The AC starts up for a sortie. *Documented by momotori01*, also for an AC test. All 49 in sessions 8 to 12 came at the start: 200000 and 200011 in missions, 200010 in arena fights and some missions and trainings, 200012 in training and in missions 3030 and 3430 | Skips them, by a setting of their own since 0.5.4 |
 | 210000 to 250020 | Shared by missions too. 230000, 240000 and 240500 start an arena fight, before 200010. 250020 came at the end of one, before the results. *Seen* | Skips them, but not after the results of a mission that has an ending, nor if the mission cannot be told |
 | 500000, 500010 | `s00_50`. 500000 came in the middle of mission 4030. *Seen* | Skips them like those of the story |
 | From 3200010 | Scenes of the story: 10000020 opens Illegal Entry and 10000010 is in the middle of it. In mission 4030 these are 41100030, and 41100000 and 41100010. *Seen* | Skips them in missions of the story, but not after the results of one with an ending |
@@ -369,7 +373,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Ask the game to skip a scene, with the function that its key uses (0.4) | Works for some scenes, a second after they appear. The mod took the result of the function for an answer, which it is not |
 | Force the skip, and make the screen black at once (0.5) | Works. Scenes are over within 50 ms, but the mod waited for the loading screen to close, and until then they could be seen |
 | Set the flag for skipping before the scene appears (0.5.2) | Works. Launch and arrival scenes are over without having been on the screen. But mission 3430 never started, as its script waits for a scene |
-| Have scripts of missions not wait for a scene (0.5.3) | Finds the right places in the recorded scripts, not seen in the game yet |
+| Have scripts of missions not wait for a scene (0.5.3) | Works. Mission 3430 starts, and 3230 still does |
 | Hide the window of a movie (0.2 for briefings, 0.3 for others) | The movie plays later, without its window |
 | Stop the movie as well (0.5) | Works |
 | Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter. Removed in 0.4.1 |
@@ -382,8 +386,8 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | Works in the game |
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
-| `disable_launch_and_return_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020 | Works in the game |
-| `disable_arrival_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3 | Works in the game, but broke mission 3430. The change for that is in 0.5.3, to be tested |
+| `disable_launch_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020. Called `disable_launch_and_return_scenes` until 0.5.4 | Works in the game |
+| `disable_startup_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3, and called `disable_arrival_scenes` in 0.5.4 | Works in the game, also in mission 3430 since 0.5.3 |
 | `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them, and not after the results of a mission with an ending | Works in the game. Missions with an ending are in 0.5.2, to be tested |
 | `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped, unless the mission is one with an ending | Works in the game |
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |
@@ -416,12 +420,11 @@ Limits that the settings keep to:
 | 9 | This mod, 0.4.1, and ac6-roguelike 1.3.0 | Illegal Entry, arena fights, mission 4030 and training with every setting on. Numbers of scenes, movies that play without their window, all kinds of reward popup |
 | 10 | This mod, 0.5.1, and ac6-roguelike 1.3.0 | Scenes of Illegal Entry, missions 2050, 3230, 4000, 2120, 6000 and 6020, arena fights and training. Movies and briefings that stay away |
 | 11 | This mod, 0.5.2, and ac6-roguelike 1.3.0 | Scenes that end before they appear, in 16 missions and trainings, and in arena fights. Mission 3430 does not start |
+| 12 | This mod, 0.5.4, and ac6-roguelike 1.3.0 | Missions 3430, 3230, 3500, 4000 and 4010 without their scenes. Mission 3430 works again |
 
 Not recorded yet:
 
-- [ ] Mission 3430 with the change of 0.5.3
 - [ ] The scripts of the other missions
-- [ ] The scene of a return, if there is one
 - [ ] Whether a hidden data log is in the archive
 - [ ] An ending
 

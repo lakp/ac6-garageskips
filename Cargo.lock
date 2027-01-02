@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ac6-garageskips"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "garageskips-core",
  "garageskips-game",
@@ -75,14 +75,14 @@ dependencies = [
 
 [[package]]
 name = "garageskips-core"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "memchr",
 ]
 
 [[package]]
 name = "garageskips-game"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "from-singleton",
  "garageskips-core",
@@ -219,7 +219,7 @@ checksum = "b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e"
 
 [[package]]
 name = "smoke-host"
-version = "0.5.4"
+version = "0.5.5"
 
 [[package]]
 name = "typenum"

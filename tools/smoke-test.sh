@@ -88,7 +88,7 @@ HIDDEN 02_GotReward Emblem
 HIDDEN 02_GotReward OstChips
 HIDDEN 02_GotReward LoghuntRank
 HIDDEN 02_ArchiveDialog DataLog
-SCENE 200010 in mission None: Some(Arrival)
+SCENE 200010 in mission None: Some(Startup)
 SKIPPED scene 200010 before it appeared
 SCENE 200010 is over
 SKIPPED scene 200012 before it appeared
