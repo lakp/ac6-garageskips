@@ -3,7 +3,7 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     pub disable_garage_dialogue: bool,
-    /// Before the messages and the menu.
+    /// Before the messages.
     pub disable_garage_delays: bool,
     pub disable_unlock_messages: bool,
     pub disable_tutorials: bool,

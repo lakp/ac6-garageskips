@@ -98,17 +98,18 @@ screen closed after 1 second. *Seen.* The script waits three times. *Read:*
 | 0x7ffffffe | `1:117` with kind 1 and 0.5 seconds, then `f336() == 1`. There is such a state for each of five chapters | 1.5 *(seen)* |
 | 0x7ffffff0 | `f103() >= 2`, and nothing else. 42 states call it, each before a message | 2 |
 
-Kind 3 most likely fades in, kind 2 out, and kind 1 both. *Guess:* missions start with kind 3, and an overheard conversation goes 2, 3, 2, 3.
+What the kinds do is unknown. An overheard conversation goes 2, 3, 2, 3.
 
-**The second wait can be left out.** Next to each state that fades is one for when flag 3920 is on, which a conversation turns on. It only turns
-the flag off, and leads to the same state. So the game itself goes on without this fade after a fade of kind 3, and there is one just before it
-in any case. 0.5.12 has whatever leads to the first state lead to the second.
+**The second wait cannot be left out.** Next to each state that fades is one for when flag 3920 is on, which a conversation turns on. It only
+turns the flag off, and leads to the same state. 0.5.12 had whatever leads to the first lead to the second. The menu opened 2 seconds
+sooner, but the garage stayed black. *Seen* in session 18. So this fade brings the picture back after loading, and the one of kind 3 before it
+does not. Why the game can go without it after a conversation is unknown.
 
-In the third, it changes the 2 in the condition to 0. The code of a condition has one byte for a small number, 0x40 for 0, and no other
-condition shares this one. *Checked in the recorded scripts.*
+**The third is left out**: the mod changes the 2 in the condition to 0. The code of a condition has one byte for a small number, 0x40 for 0, and
+no other condition shares this one. In session 18 the script went on at once. *Seen.*
 
-The first wait stays. The game ignores `1:117` while an earlier one still runs (*read*, at +0xb1be70), so shortening only the wait could lose
-the fade that follows. *To be tested in the game.*
+The first stays too. The game ignores `1:117` while an earlier one still runs (*read*, at +0xb1be70), so with a shorter wait it could ignore the
+fade that brings the picture back.
 
 ## Tutorials and unlock messages
 
@@ -432,6 +433,8 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Turn the sound on before the world appears (0.5.8) | Works in the game, as the player reported. Both of its parts had something to do in session 15 |
 | Ask again every 50 ms, up to 100 times, if the game refuses to skip a scene (0.5) | Never helped. Removed in 0.5.6 |
 | Have scripts of missions not wait for a scene (0.5.3) | Works. Mission 3430 starts, and 3230 still does |
+| Have the garage's script go around its fade (0.5.12) | The garage stayed black. Undone in 0.5.13 |
+| Set the pause before messages to 0 seconds (0.5.12) | Works |
 | Hide the window of a movie (0.2 for briefings, 0.3 for others) | The movie plays later, without its window |
 | Stop the movie as well (0.5) | Works |
 | Search the code for functions that read the scenes and movies of a mission | Too many matches, 69 and 61. It does not tell which ones matter. Removed in 0.4.1 |
@@ -441,7 +444,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Setting | How | State |
 |---|---|---|
 | `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script end right away, and its [scenes](#scenes-in-the-garage) are left out | Works in the game |
-| `disable_garage_delays` | The garage's script goes past a fade and a [pause](#delays-in-the-garage) | To be tested |
+| `disable_garage_delays` | The [pause](#delays-in-the-garage) before each message in the garage's script lasts 0 seconds | Works in the game |
 | `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | Works in the game |
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
@@ -485,6 +488,7 @@ Limits that the settings keep to:
 | 15 | This mod, 0.5.10, and ac6-roguelike 1.3.1 | Missions 2010, and 6020 and 4010 in replay, all won with a testing key, training and three arena fights. No errors, and no hook was undone. Mission 4010 gave no fixed part by command, and no mission was lost, so nothing tells yet whether ac6-roguelike gets the commands |
 | 16 | The same | Mission 4010 won in the story, with the commands for its four parts, which ac6-roguelike blocked. Mission 4020 lost, which it noticed. Sound was held back at both starts. No errors |
 | 17 | This mod, 0.5.11, and ac6-roguelike 1.3.1 | The first ending: missions 5050, 5030 and 6010 won in the story, with the credits. ac6-roguelike began another playthrough. The player reported that the game goes on normally. No errors |
+| 18 | This mod, 0.5.12, and ac6-roguelike | One entry to the garage, which stayed black without its fade. The menu opened all the same |
 
 Not recorded yet:
 

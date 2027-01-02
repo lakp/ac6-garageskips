@@ -1,5 +1,5 @@
 //! Changes the scripts of the garage and the missions while the game runs: the garage's voices and scenes end before they
-//! start, its delays are left out, and no mission waits for a scene that was skipped.
+//! start, its pauses are left out, and no mission waits for a scene that was skipped.
 
 use crate::log;
 use garageskips_core::config::Config;

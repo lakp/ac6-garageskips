@@ -50,8 +50,8 @@ impl Script {
             ),
             (
                 config.disable_garage_delays,
-                "the garage's delays are skipped",
-                garage::delay_changes,
+                "the garage's pauses are skipped",
+                garage::pause_changes,
             ),
         ];
         match self {
