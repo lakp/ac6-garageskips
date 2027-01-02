@@ -76,4 +76,5 @@ stand-in for the game.
 | `crates/game` | Finding and replacing functions of the game |
 | `crates/mod` | The DLL |
 | `dist` | The `.ini` and the me3 profile |
+| `docs` | [internals.md](docs/internals.md): what is known about the game, and how far each setting is |
 | `tools` | Packaging, and the test under Wine |
