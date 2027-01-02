@@ -92,6 +92,9 @@ SCENE 200010 in mission None: Some(Startup)
 SKIPPED scene 200010 before it appeared
 SCENE 200010 is over
 SKIPPED scene 200012 before it appeared
+volume: followed
+SOUND turned on early, the game had held it back for Some(0.25) s
+SOUND turned on by the game
 SKIPPED scene 200011
 SCENE 210001 in mission None: None
 SCENE 10000010 in mission None: None'

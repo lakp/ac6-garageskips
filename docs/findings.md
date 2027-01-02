@@ -293,6 +293,20 @@ window, a part of each scene could be seen. +0x126e930 decides when to show the 
 
 So a scene that ends before it appears leads to the last of these.
 
+**The sound comes back with the world.** A player heard the first words of missions partly cut off once startup scenes were skipped. Voices then start
+0.1 to 1.2 seconds after the scene began, and the loading screen closes after about 1.2 seconds. *Seen* in sessions 11 and 12. Two things in
+`CSSound` (+0x4e29cc0) belong to that. *Read:*
+
+- While +0x126e930 does not show the world yet, it sets the volume to 0 in every frame, with +0x163e2c0 (volume, seconds). Once it shows the
+  world, it sets it to 1 in the same way, which fades it in. A scene on the screen makes that happen at once, so the fade is over long before
+  such a scene ends. Nothing else that was saved calls this function.
+- The byte +0x3fba tells that some sound is held back. +0x163eb40 lets go of it with +0x1641550 when the world or a scene is there, or once
+  the seconds at +0x3fbc reach a limit while no scene plays. What is held back is unknown.
+
+Since 0.5.8, when a startup scene ends before it appears, the mod turns the volume up with the game's next call, and leaves out the calls with 0
+until the world appears, for 5 seconds at most. It also sets the seconds to their limit, so that the game lets go by itself. That this
+is all that cuts off the words is a *guess*. The log has both as `SOUND`, with the time that the game would have taken.
+
 **Scenes of a return:** `returnCutsceneIdx` names them, but none was ever seen. In sessions 8 to 12 there were 95 scenes that belong to no
 mission in particular, and all of them were launches, arrivals or parts of arena fights. The player knows of none either. So no setting
 speaks of them.
@@ -375,6 +389,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Ask the game to skip a scene, with the function that its key uses (0.4) | Works for some scenes, a second after they appear. The mod took the result of the function for an answer, which it is not |
 | Force the skip, and make the screen black at once (0.5) | Works. Scenes are over within 50 ms, but the mod waited for the loading screen to close, and until then they could be seen |
 | Set the flag for skipping before the scene appears (0.5.2) | Works. Launch and arrival scenes are over without having been on the screen. But mission 3430 never started, as its script waits for a scene |
+| Turn the sound on before the world appears (0.5.8) | Works in the stand-in for the game, not heard in the game yet |
 | Ask again every 50 ms, up to 100 times, if the game refuses to skip a scene (0.5) | Never helped. Removed in 0.5.6 |
 | Have scripts of missions not wait for a scene (0.5.3) | Works. Mission 3430 starts, and 3230 still does |
 | Hide the window of a movie (0.2 for briefings, 0.3 for others) | The movie plays later, without its window |
@@ -390,7 +405,7 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
 | `disable_launch_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020. Called `disable_launch_and_return_scenes` until 0.5.4 | Works in the game |
-| `disable_startup_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3, and called `disable_arrival_scenes` in 0.5.4 | Works in the game, also in mission 3430 since 0.5.3 |
+| `disable_startup_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3, and called `disable_arrival_scenes` in 0.5.4 | Works in the game, also in mission 3430 since 0.5.3. That the sound is on from the first word is in 0.5.8, to be tested |
 | `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them, and not after the results of a mission with an ending | Works in the game. Missions with an ending are in 0.5.2, to be tested |
 | `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped, unless the mission is one with an ending | Works in the game |
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |
@@ -428,6 +443,7 @@ Limits that the settings keep to:
 
 Not recorded yet:
 
+- [ ] The start of a mission with the sound turned on early
 - [ ] The scripts of the other missions
 - [ ] Whether a hidden data log is in the archive
 - [ ] An ending

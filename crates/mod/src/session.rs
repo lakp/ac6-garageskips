@@ -6,13 +6,14 @@ use garageskips_core::config::Config;
 use garageskips_core::memory::Memory;
 use garageskips_core::movies::Stop;
 use garageskips_core::progress::Progress;
-use garageskips_core::scenes::{self, Action, Scene, Skip};
+use garageskips_core::scenes::{self, Kind, Scene, Skip};
 use garageskips_core::skips::{Hidden, Opening, Skips};
 use garageskips_core::watch::{Muter, Verdict};
 use garageskips_game::locate;
 use garageskips_game::movies;
 use garageskips_game::process::Process;
 use garageskips_game::scenes as real_time;
+use garageskips_game::sound::Sound;
 use garageskips_game::windows::{Event, Handler};
 use std::time::Instant;
 
@@ -24,10 +25,11 @@ const LOGGED: u32 = 20;
 /// Gets each window that opens or closes.
 pub type Record = Box<dyn FnMut(&Event) + Send>;
 
-/// What plays scenes and movies in the game, as far as it was found.
+/// What plays scenes, movies and sound in the game, as far as it was found and is needed.
 pub struct Players {
     pub scenes: Option<real_time::Player>,
     pub movies: Option<movies::Player>,
+    pub sound: Option<Sound>,
 }
 
 pub struct Session {
@@ -96,16 +98,33 @@ impl Session {
         if scene.on_screen && same.is_none_or(|before| !before.on_screen) {
             log!("SCENE {number} is on the screen");
         }
-        // SAFETY: on the game's thread. It is asked only about a scene that is on the screen.
-        let skipped = match self.skip.next(&scene) {
-            None => return,
-            Some(Action::End) => unsafe { player.end() },
-            Some(Action::Ask) => unsafe { player.ask() },
+        let Some(kind) = self.skip.next(&scene) else { return };
+        // SAFETY: on the game's thread, and a scene of the story is on the screen by now. There may be a reason why the
+        // player may not skip one of those.
+        let skipped = match kind {
+            Kind::Story => unsafe { player.ask() },
+            Kind::Launch | Kind::Startup | Kind::Shared => unsafe { player.end() },
         };
         match (skipped, scene.on_screen) {
             (true, false) => log!("SKIPPED scene {number} before it appeared"),
             (true, true) => log!("SKIPPED scene {number}"),
             (false, _) => log!("the game does not let scene {number} be skipped"),
+        }
+        if let Some(sound) = self
+            .players
+            .sound
+            .filter(|_| kind == Kind::Startup && skipped && !scene.on_screen)
+        {
+            // SAFETY: on the game's thread.
+            let waited = unsafe { sound.start_early() };
+            log!("SOUND turned on early, the game had held it back for {waited:?} s");
+        }
+    }
+
+    /// Logs how long the sound would have been off.
+    fn follow_sound(&self) {
+        if let Some(took) = self.players.sound.and_then(|sound| sound.took()) {
+            log!("SOUND turned on by the game {took} ms later");
         }
     }
 
@@ -132,6 +151,7 @@ impl Handler for Session {
         if now >= self.looked + PAUSE {
             self.looked = now;
             self.follow_scenes();
+            self.follow_sound();
             self.stop_movie(now);
         }
     }

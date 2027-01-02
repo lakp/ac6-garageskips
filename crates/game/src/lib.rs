@@ -8,6 +8,7 @@ pub mod module;
 pub mod movies;
 pub mod process;
 pub mod scenes;
+pub mod sound;
 pub mod windows;
 
 // Only to record the game.

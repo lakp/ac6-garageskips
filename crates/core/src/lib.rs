@@ -14,6 +14,7 @@ pub mod progress;
 pub mod scenes;
 pub mod scripts;
 pub mod skips;
+pub mod sound;
 pub mod sync;
 pub mod texts;
 pub mod watch;

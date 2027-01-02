@@ -22,7 +22,15 @@ use std::time::Duration;
 
 /// Functions of 1.09.1 to save, and how many levels of calls to follow. The results screen has two that show
 /// rewards, one after the other, and the second may be the one for emblems and blueprints.
-const KNOWN: [(u64, u32); 4] = [(0xE9_D220, 2), (0xE9_8450, 4), (0xE9_D2B0, 2), (0xE9_8490, 4)];
+/// The others set the volume and let go of the sound that was held back at the start of a mission.
+const KNOWN: [(u64, u32); 6] = [
+    (0xE9_D220, 2),
+    (0xE9_8450, 4),
+    (0xE9_D2B0, 2),
+    (0xE9_8490, 4),
+    (0x165_88B0, 2),
+    (0x164_1550, 2),
+];
 
 /// What only the recorder looks for.
 pub const SITES: [Site; 2] = [menu::SITE, commands::SITE];

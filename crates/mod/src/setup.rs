@@ -13,6 +13,7 @@ use garageskips_game::module::GameModule;
 use garageskips_game::movies::{self, MOVIE_PLAYER, STOP_MOVIE};
 use garageskips_game::process::Process;
 use garageskips_game::scenes::{self, FADES, Parts, SCENE_PLAYER, SET_FADE, SKIP_SCENE};
+use garageskips_game::sound::{self, SCENE_WAIT, SET_VOLUME, SOUND, Sound};
 use garageskips_game::windows::{self, RUN_WINDOW};
 use std::time::{Duration, Instant};
 
@@ -35,6 +36,7 @@ pub fn run(module: &GameModule, config: &Config, shared: bool) {
     let players = Players {
         scenes: scene_player(module, &places),
         movies: movie_player(module, &places),
+        sound: config.disable_startup_scenes.then(|| sound(module, &places)).flatten(),
     };
     install(config.clone(), run_window, players, record);
     log!("--- ready");
@@ -57,6 +59,7 @@ fn scan(module: &GameModule, early: bool) -> Places {
     let sites: &[&[Site]] = &[
         &[windows::SITE, movies::SITE],
         &scenes::SITES,
+        &sound::SITES,
         #[cfg(feature = "recorder")]
         &recorder::SITES,
     ];
@@ -104,6 +107,27 @@ fn movie_player(module: &GameModule, places: &Places) -> Option<movies::Player> 
     let [slot, stop] = [MOVIE_PLAYER, STOP_MOVIE].map(|name| find(module, places, name));
     // SAFETY: the pattern identified exactly one place, which calls the function.
     Some(unsafe { movies::Player::new(slot?, stop?) })
+}
+
+/// Without this, the first words of a mission are faded in if its startup scene is skipped.
+fn sound(module: &GameModule, places: &Places) -> Option<Sound> {
+    let [sound, set_volume, scene_wait] = [SOUND, SET_VOLUME, SCENE_WAIT].map(|name| find(module, places, name));
+    let parts = sound::Parts {
+        sound: sound?,
+        set_volume: set_volume?,
+        scene_wait: scene_wait?,
+    };
+    // SAFETY: each pattern identified exactly one place.
+    match unsafe { Sound::follow(parts) } {
+        Ok(sound) => {
+            log!("volume: followed");
+            Some(sound)
+        }
+        Err(e) => {
+            log!("ERROR: volume: not followed, {e}");
+            None
+        }
+    }
 }
 
 /// Logs whether a function of the game was replaced, and returns it.

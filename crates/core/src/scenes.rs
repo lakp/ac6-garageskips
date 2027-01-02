@@ -50,15 +50,6 @@ impl Kind {
     }
 }
 
-/// How to skip a scene.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action {
-    /// End it, whether the player may skip it or not.
-    End,
-    /// Ask the game, which agrees only if the player may skip it. There may be a reason for that in the story.
-    Ask,
-}
-
 /// What is still to be done about one scene.
 #[derive(Debug)]
 pub struct Skip(Option<Kind>);
@@ -69,17 +60,14 @@ impl Skip {
         Self(kind)
     }
 
-    /// What to do now. `scene` is this one, as it is at the moment. Each is acted on once: the game decides whether the
-    /// player may skip a scene when it makes it, so its answer stays the same.
-    pub fn next(&mut self, scene: &Scene) -> Option<Action> {
-        let action = match self.0? {
-            Kind::Launch | Kind::Startup | Kind::Shared => Action::End,
-            // The game cannot answer before that.
-            Kind::Story if !scene.on_screen => return None,
-            Kind::Story => Action::Ask,
-        };
-        self.0 = None;
-        (!scene.skipped).then_some(action)
+    /// The kind of this scene, if it is time to skip it. `scene` is this one, as it is at the moment. Each is skipped once:
+    /// the game decides whether the player may skip a scene when it makes it, so its answer stays the same.
+    pub fn next(&mut self, scene: &Scene) -> Option<Kind> {
+        // The game cannot tell before that whether the player may skip it.
+        if self.0? == Kind::Story && !scene.on_screen {
+            return None;
+        }
+        self.0.take().filter(|_| !scene.skipped)
     }
 }
 
@@ -186,9 +174,9 @@ mod tests {
     fn ends_scenes_before_they_appear() {
         for kind in [Kind::Launch, Kind::Startup, Kind::Shared] {
             let mut skip = Skip::new(Some(kind));
-            assert_eq!(skip.next(&READY), Some(Action::End));
+            assert_eq!(skip.next(&READY), Some(kind));
             assert_eq!(skip.next(&READY), None, "once is enough");
-            assert_eq!(Skip::new(Some(kind)).next(&SHOWN), Some(Action::End), "there already");
+            assert_eq!(Skip::new(Some(kind)).next(&SHOWN), Some(kind), "there already");
         }
     }
 
@@ -196,7 +184,7 @@ mod tests {
     fn asks_about_the_story_once_the_game_can_tell() {
         let mut skip = Skip::new(Some(Kind::Story));
         assert_eq!(skip.next(&READY), None);
-        assert_eq!(skip.next(&SHOWN), Some(Action::Ask), "as soon as it appears");
+        assert_eq!(skip.next(&SHOWN), Some(Kind::Story), "as soon as it appears");
         assert_eq!(skip.next(&SHOWN), None, "the answer stays the same");
     }
 
