@@ -21,7 +21,8 @@ through its class's table, at +0x3b84110. **Replacing that entry changes no code
 | `1:11 [flag, 0 or 1]` | Turns an event flag off or on | Seen |
 | `1:63 [title]` | Comes just before `1:1`, with the row of the caller's name | Seen |
 | `1:63 [9001500x]` | Comes before a [scene in the garage](#scenes-in-the-garage), and the script then waits | Seen once |
-| `1:117 [...]` | Fades the screen | Guess, from where it stands |
+| `1:117 [..., kind, seconds, 0 to 2]` | Lets time pass, with a [fade](#delays-in-the-garage). `f336() == 1` once that is done | Read in part |
+| `1:248 [0 to 2]` | Opens the [credits](#real-time-scenes), a different movie for each value | Seen with 1 |
 | `1:226 [row]` | Opens a tutorial or an unlock message, a row of `TutorialParam` | Seen |
 | `1:228 []` | Runs just before the garage's menu opens | Seen |
 | `1:245 [row, 1]` | Closes a tutorial | Seen |
@@ -85,6 +86,29 @@ part of this scene. *Guess, by elimination.*
 
 0.3 has every condition that leads to one of these states lead to what comes after it. *The three places were found in the recorded
 script, not seen in the game yet.*
+
+### Delays in the garage
+
+In 57 recorded returns the menu opened 3.1 seconds after the script had begun (`1:227`), or 2 seconds later if there was a message. The loading
+screen closed after 1 second. *Seen.* The script waits three times. *Read:*
+
+| Group | Waits for | Seconds |
+|---|---|---|
+| 0x3e8, state 7 | `1:117` with kind 3 and 1 second, then `f103() >= 1.5`, the age of the state | 1.5, of which about 0.5 are after the loading screen |
+| 0x7ffffffe | `1:117` with kind 1 and 0.5 seconds, then `f336() == 1`. There is such a state for each of five chapters | 1.5 *(seen)* |
+| 0x7ffffff0 | `f103() >= 2`, and nothing else. 42 states call it, each before a message | 2 |
+
+Kind 3 most likely fades in, kind 2 out, and kind 1 both. *Guess:* missions start with kind 3, and an overheard conversation goes 2, 3, 2, 3.
+
+**The second wait can be left out.** Next to each state that fades is one for when flag 3920 is on, which a conversation turns on. It only turns
+the flag off, and leads to the same state. So the game itself goes on without this fade after a fade of kind 3, and there is one just before it
+in any case. 0.5.12 has whatever leads to the first state lead to the second.
+
+In the third, it changes the 2 in the condition to 0. The code of a condition has one byte for a small number, 0x40 for 0, and no other
+condition shares this one. *Checked in the recorded scripts.*
+
+The first wait stays. The game ignores `1:117` while an earlier one still runs (*read*, at +0xb1be70), so shortening only the wait could lose
+the fade that follows. *To be tested in the game.*
 
 ## Tutorials and unlock messages
 
@@ -203,7 +227,7 @@ come after the results and before the garage. The step is made by +0x1024110, wh
 | 2010 | Attack the Watchpoint (2050) |
 | 2020 | Steal the Survey Data (3011) |
 
-Its step ends with status 2 when the player skips it. *Seen.* The numbers of the endings are unknown.
+Its step ends with status 2 when the player skips it. *Seen.* No ending was seen in this window.
 The mod hides each movie that follows a mission of the story, so since 0.5.11 the endings too, if they are in this window. The row of the
 current mission is in the singleton `CSEventState`, at +0x24. *Read in ac6-roguelike, which uses it.* As the game may forget it before the
 movie comes, the mod remembers that there was a mission until the garage or the title opens. Movies and scenes go by the same one since 0.4.1.
@@ -337,11 +361,16 @@ story, which the player may skip, like 10100010 in 2120, and then the arrival.
 
 For a moment the number of a new scene is 0. *Seen.*
 
-**Endings:** in session 10 mission 6020 was won in mission replay. Nothing came after its results, and the garage followed. So the scenes before the
-results are not the ending. That in the story the endings come after the results, as all movies after missions do, is a *guess*. Until 0.5.10
-the mod skipped nothing from there until the garage in missions 6000 to 6999, so that endings played. Since 0.5.11 it treats them like the rest of
-the story: it asks the game to skip scenes, which may refuse, and stops movies. No ending was recorded yet, so neither its numbers nor how the
-game goes on after a skipped one are known. The credits are left alone.
+**Endings come before the results.** Bring Down the Xylem (6010) was won in the story in session 17. *Seen*, in this order: scene 20200030,
+`1:248 [1]`, the window `05_StaffRoll` with the credits, scene 20200070, the results, the garage. No `01_Movie` came. The game agreed to skip all of
+these scenes, and the player skipped the credits by hand. In mission replay, 6020 has no credits. *Seen.*
+
+**The credits** are a window like any other. Its constructor, +0xfbba70, starts one of the movies 7010, 7020 and 7030 and the music, and its
+destructor stops both. So without the window there should be neither. *Read.* The script then waits for `f102() == 1`, as it does after other
+menus. *Read.* The scripts of 6010, `t010750000` and `t010780000` have `1:248`.
+
+Since 0.5.12 the mod ends the step of the credits before they open. In missions 6000 to 6999 it also ends scenes without asking the game,
+which may refuse. Forcing one that the game refused has worked before, in training. In other missions it still asks. *To be tested in the game.*
 
 The log has each scene with its number, the mission and what the mod takes it for, as `SCENE`, when it was on the screen, when it was skipped and when it was over.
 
@@ -412,13 +441,14 @@ and an arena fight. Both builds of 0.17.0 were tested in the stand-in for the ga
 | Setting | How | State |
 |---|---|---|
 | `disable_garage_dialogue` | The [voice groups](#garage-voices) of the garage's script end right away, and its [scenes](#scenes-in-the-garage) are left out | Works in the game |
+| `disable_garage_delays` | The garage's script goes past a fade and a [pause](#delays-in-the-garage) | To be tested |
 | `disable_unlock_messages` | The step of a [tutorial window](#tutorials-and-unlock-messages) with a row 21xxxxx ends before the window opens | Works in the game |
 | `disable_tutorials` | The same, with any other row | Works in the game, in a mission and in menus. Training is to be tested |
 | `disable_mission_briefings` | The step of a [briefing](#briefings) ends before its window opens, if its parent is a mission list, and its movie is stopped | Works in the game |
 | `disable_launch_scenes` | The game ends the [scene](#real-time-scenes) before it appears, also if the player may not skip it. This is for 100000 and 210000 to 250020. Called `disable_launch_and_return_scenes` until 0.5.4 | Works in the game |
 | `disable_startup_scenes` | The same for 200000 to 200012. Part of the setting above until 0.5.3, and called `disable_arrival_scenes` in 0.5.4 | Works in the game, also in mission 3430 since 0.5.3. The sound is on early since 0.5.8, which the player reported to work |
-| `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them. Endings too since 0.5.11 | Works in the game. Endings are to be tested |
-| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped. Endings too since 0.5.11 | Works in the game. Endings are to be tested |
+| `disable_mission_scenes` | The game skips scenes of the story as soon as they are on the screen, but only if the player may skip them. In missions with an ending they end in any case | Works in the game, also for an ending. Ending them in any case is to be tested |
+| `disable_story_movies` | The step of [`01_Movie`](#scenes-and-movies-of-a-mission) ends before its window opens, and its movie is stopped. So does that of the credits, `05_StaffRoll` | Works in the game. The credits are to be tested |
 | `disable_emblem_notifications` | The step of `02_GotReward` with the [kind](#reward-popups) 3 | Works in the game |
 | `disable_blueprint_notifications` | The same with the kind 2 | Works in the game |
 | `disable_ost_notifications` | The same with the kind 4 | Works in the game |
@@ -432,7 +462,7 @@ Limits that the settings keep to:
 
 - Voices in missions, arena fights and training are never touched.
 - Briefings can still be watched from the sortie screen.
-- Endings are skipped like the rest of the story. The player decided that before 1.0. Until 0.5.10 they always played.
+- Endings and the credits are skipped too. The player decided that before 1.0. Until 0.5.10 they always played.
 - Voices that belong to a scene of the story end with it.
 - Each setting hides only its own kind. A message about an unlock can come with both a voice and a popup, and these belong
   to two settings.
@@ -454,12 +484,13 @@ Limits that the settings keep to:
 | 14 | This mod, 0.5.9 | The player reported that all works. There are no logs of it |
 | 15 | This mod, 0.5.10, and ac6-roguelike 1.3.1 | Missions 2010, and 6020 and 4010 in replay, all won with a testing key, training and three arena fights. No errors, and no hook was undone. Mission 4010 gave no fixed part by command, and no mission was lost, so nothing tells yet whether ac6-roguelike gets the commands |
 | 16 | The same | Mission 4010 won in the story, with the commands for its four parts, which ac6-roguelike blocked. Mission 4020 lost, which it noticed. Sound was held back at both starts. No errors |
+| 17 | This mod, 0.5.11, and ac6-roguelike 1.3.1 | The first ending: missions 5050, 5030 and 6010 won in the story, with the credits. ac6-roguelike began another playthrough. The player reported that the game goes on normally. No errors |
 
 Not recorded yet:
 
 - [ ] The scripts of the other missions
 - [ ] Whether a hidden data log is in the archive
-- [ ] An ending. Coral Release was won in mission replay again in session 15, and the garage followed its results
+- [ ] The endings of Shut Down the Closure Satellites and Coral Release in the story, and an ending without its credits
 
 ## Finding out more
 

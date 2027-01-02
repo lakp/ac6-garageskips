@@ -93,6 +93,9 @@ const RUN: usize = 0x08;
 const RUN_COUNT: usize = 0x10;
 const INNER: usize = 0x18;
 const INNER_COUNT: usize = 0x20;
+const TEST: usize = 0x28;
+const TEST_LENGTH: usize = 0x30;
+const MAX_TEST: u64 = 0x1000;
 const MAX_DEPTH: u32 = 8;
 
 const COMMAND_SIZE: usize = 0x18;
@@ -119,6 +122,14 @@ pub struct Condition {
     pub commands: Vec<Command>,
     /// Checked once this one is met.
     pub inner: Vec<Condition>,
+    pub test: Test,
+}
+
+/// What has to be true for a condition to be met, in the scripts' own code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Test {
+    pub address: u64,
+    pub code: Vec<u8>,
 }
 
 /// Eight bytes of a machine that are to change, such as a pointer that is to lead elsewhere. Their address is a
@@ -220,9 +231,24 @@ impl Contents {
                 target: u64_at(data, TARGET)?,
                 commands: self.commands(data, RUN, RUN_COUNT)?,
                 inner: self.conditions(data, INNER, INNER_COUNT, depth - 1)?,
+                test: self.test(data)?,
             })
         };
         pointers.into_iter().map(condition).collect()
+    }
+
+    fn test(&self, condition: &[u8]) -> Option<Test> {
+        let (address, length) = (u64_at(condition, TEST)?, u64_at(condition, TEST_LENGTH)?);
+        // The address of an empty one means nothing.
+        let code = match length {
+            0 => &[],
+            1..=MAX_TEST => self.at(address, length as usize)?,
+            _ => return None,
+        };
+        Some(Test {
+            address,
+            code: code.to_vec(),
+        })
     }
 
     fn commands(&self, owner: &[u8], list: usize, count: usize) -> Option<Vec<Command>> {

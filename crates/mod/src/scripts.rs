@@ -1,5 +1,5 @@
 //! Changes the scripts of the garage and the missions while the game runs: the garage's voices and scenes end before they
-//! start, and no mission waits for a scene that was skipped.
+//! start, its delays are left out, and no mission waits for a scene that was skipped.
 
 use crate::log;
 use garageskips_core::config::Config;
@@ -21,13 +21,15 @@ static CHANGES: Mutex<Changes> = Mutex::new(Vec::new());
 /// Looks for the scripts from now on, and has what is to change ready for [`apply`]. The game loads them again and
 /// again, so this goes on until the game ends.
 pub fn watch(config: &Config) {
+    let config = config.clone();
     const PAUSE: Duration = Duration::from_millis(250);
-    let wanted: Vec<_> = Script::ALL.into_iter().filter(|s| s.is_wanted(config)).collect();
+    let wanted: Vec<_> = Script::ALL.into_iter().filter(|s| s.is_wanted(&config)).collect();
     if wanted.is_empty() {
         return;
     }
     std::thread::spawn(move || {
         let mut watcher = Watcher {
+            config,
             wanted,
             found: HashMap::new(),
             reported: Vec::new(),
@@ -41,6 +43,7 @@ pub fn watch(config: &Config) {
 }
 
 struct Watcher {
+    config: Config,
     wanted: Vec<Script>,
     /// By the name of a script: where it was, and all that was to change in it.
     found: HashMap<String, (u64, Vec<Change>)>,
@@ -77,7 +80,7 @@ impl Watcher {
             return Vec::new();
         };
         let (mut out, mut failed) = (Vec::new(), false);
-        for (what, found) in script.findings(name, &contents) {
+        for (what, found) in script.findings(name, &contents, &self.config) {
             match found {
                 Ok(changes) if changes.is_empty() => {}
                 Ok(changes) => out.push((what, changes)),

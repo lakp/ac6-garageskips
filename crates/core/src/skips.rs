@@ -22,6 +22,8 @@ pub enum Hidden {
     Briefing,
     /// After a mission. Endings too.
     Movie,
+    /// They start and stop a movie and music of their own, so nothing is left without the window.
+    Credits,
     Part,
     Blueprint,
     Emblem,
@@ -78,6 +80,7 @@ impl Skips {
                 (by_itself && config.disable_mission_briefings).then_some(Hidden::Briefing)
             }
             "01_Movie" => (progress.in_story() && config.disable_story_movies).then_some(Hidden::Movie),
+            "05_StaffRoll" => (progress.in_story() && config.disable_story_movies).then_some(Hidden::Credits),
             "02_GotReward" => match opening.reward? {
                 1 => config.disable_part_notifications.then_some(Hidden::Part),
                 2 => config.disable_blueprint_notifications.then_some(Hidden::Blueprint),
@@ -111,8 +114,9 @@ mod tests {
     }
 
     #[test]
-    fn hides_movies_of_the_story() {
+    fn hides_movies_of_the_story_and_credits() {
         let movie = popup("01_Movie", Some(2000));
+        let credits = popup("05_StaffRoll", None);
         let skips = Skips::new(Config::default());
         let off = Skips::new(Config {
             disable_story_movies: false,
@@ -123,7 +127,8 @@ mod tests {
             assert_eq!(skips.hides(&movie, &progress), None, "no mission came before it");
             progress.see(Some(row));
             assert_eq!(skips.hides(&movie, &progress), Some(Hidden::Movie), "{row}");
-            assert_eq!(off.hides(&movie, &progress), None);
+            assert_eq!(skips.hides(&credits, &progress), Some(Hidden::Credits), "{row}");
+            assert!(off.hides(&movie, &progress).is_none() && off.hides(&credits, &progress).is_none());
         }
     }
 

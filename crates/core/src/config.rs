@@ -3,6 +3,8 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     pub disable_garage_dialogue: bool,
+    /// Before the messages and the menu.
+    pub disable_garage_delays: bool,
     pub disable_unlock_messages: bool,
     pub disable_tutorials: bool,
     /// Only those that start by themselves.
@@ -13,7 +15,7 @@ pub struct Config {
     pub disable_startup_scenes: bool,
     /// Those of the story, with the endings.
     pub disable_mission_scenes: bool,
-    /// With the endings.
+    /// With the endings and the credits.
     pub disable_story_movies: bool,
     pub disable_emblem_notifications: bool,
     pub disable_blueprint_notifications: bool,
@@ -29,6 +31,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             disable_garage_dialogue: true,
+            disable_garage_delays: true,
             disable_unlock_messages: true,
             disable_tutorials: true,
             disable_mission_briefings: true,
@@ -99,6 +102,7 @@ impl Config {
     fn set(&mut self, section: &str, key: &str, value: &str) -> Result<(), String> {
         match (section, key) {
             ("garage", "disable_garage_dialogue") => self.disable_garage_dialogue = boolean(value)?,
+            ("garage", "disable_garage_delays") => self.disable_garage_delays = boolean(value)?,
             ("garage", "disable_unlock_messages") => self.disable_unlock_messages = boolean(value)?,
             ("garage", "disable_tutorials") => self.disable_tutorials = boolean(value)?,
             ("garage", "disable_mission_briefings") => self.disable_mission_briefings = boolean(value)?,

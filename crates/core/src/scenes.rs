@@ -23,8 +23,10 @@ pub enum Kind {
     Startup,
     /// Another one that belongs to no mission in particular.
     Shared,
-    /// A part of the story, at the start of a mission, in the middle of it, or after it. Endings too.
+    /// A part of the story, at the start of a mission, in the middle of it, or after it.
     Story,
+    /// The same in a mission with an ending, which may be one of its scenes.
+    Finale,
 }
 
 /// What a scene that has just started is, if it can be told.
@@ -33,7 +35,8 @@ pub fn kind(number: i32, progress: &Progress) -> Option<Kind> {
         10 => Some(Kind::Launch),
         20 => Some(Kind::Startup),
         21..=25 => Some(Kind::Shared),
-        // Not all of these are known. The game is asked about each, so it can still refuse.
+        // Not all of these are known.
+        26.. if progress.in_finale() => Some(Kind::Finale),
         26.. => progress.in_story().then_some(Kind::Story),
         _ => None,
     }
@@ -44,7 +47,7 @@ impl Kind {
         match self {
             Self::Launch | Self::Shared => config.disable_launch_scenes,
             Self::Startup => config.disable_startup_scenes,
-            Self::Story => config.disable_mission_scenes,
+            Self::Story | Self::Finale => config.disable_mission_scenes,
         }
     }
 }
@@ -76,12 +79,12 @@ impl Skip {
     pub fn next(&mut self, scene: &Scene) -> Option<Action> {
         let action = match self.0? {
             // The game cannot tell before that whether the player may skip it.
-            Kind::Story if !scene.on_screen => return None,
+            Kind::Story | Kind::Finale if !scene.on_screen => return None,
             Kind::Story => Action::Ask,
             Kind::Startup => Action::End {
                 sound: !scene.on_screen,
             },
-            Kind::Launch | Kind::Shared => Action::End { sound: false },
+            Kind::Launch | Kind::Shared | Kind::Finale => Action::End { sound: false },
         };
         self.0 = None;
         (!scene.skipped).then_some(action)
@@ -114,15 +117,15 @@ mod tests {
     }
 
     #[test]
-    fn knows_endings_as_story() {
+    fn knows_endings() {
         let mut progress = after(6010);
-        assert_eq!(kind(30_000_030, &progress), Some(Kind::Story), "before the results");
+        assert_eq!(kind(20_200_070, &progress), Some(Kind::Finale), "before the results");
         progress.opened("02_MissionResult");
         // The game forgets the mission, and then it cannot be read.
         for row in [Some(6010), Some(-1), Some(9001), None] {
             progress.see(row);
             for number in [500_000, 900_000, 60_100_010] {
-                assert_eq!(kind(number, &progress), Some(Kind::Story), "{number} {row:?}");
+                assert_eq!(kind(number, &progress), Some(Kind::Finale), "{number} {row:?}");
             }
         }
         progress.opened("01_GarageTerminal");
@@ -133,7 +136,7 @@ mod tests {
     fn knows_the_story_of_missions_only() {
         for (row, expected) in [
             (2010, Some(Kind::Story)),
-            (6000, Some(Kind::Story)),
+            (6000, Some(Kind::Finale)),
             (9100, None),
             (9001, None),
         ] {
@@ -163,12 +166,12 @@ mod tests {
             disable_mission_scenes: true,
             ..none.clone()
         };
-        let all = [Kind::Launch, Kind::Startup, Kind::Shared, Kind::Story];
+        let all = [Kind::Launch, Kind::Startup, Kind::Shared, Kind::Story, Kind::Finale];
         for (config, expected) in [
             (&none, &[][..]),
             (&launch, &[Kind::Launch, Kind::Shared]),
             (&startup, &[Kind::Startup]),
-            (&story, &[Kind::Story]),
+            (&story, &[Kind::Story, Kind::Finale]),
             (&Config::default(), &all),
         ] {
             let wanted: Vec<_> = all.into_iter().filter(|kind| kind.is_wanted(config)).collect();
@@ -209,6 +212,14 @@ mod tests {
         assert_eq!(skip.next(&READY), None);
         assert_eq!(skip.next(&SHOWN), Some(Action::Ask), "as soon as it appears");
         assert_eq!(skip.next(&SHOWN), None, "the answer stays the same");
+    }
+
+    #[test]
+    fn ends_the_finale_without_asking() {
+        let mut skip = Skip::new(Some(Kind::Finale));
+        assert_eq!(skip.next(&READY), None, "like the rest of the story");
+        assert_eq!(skip.next(&SHOWN), Some(Action::End { sound: false }));
+        assert_eq!(skip.next(&SHOWN), None);
     }
 
     #[test]

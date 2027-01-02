@@ -1,5 +1,6 @@
 //! Checks what the mod would change in scripts that it recorded: each file is an `ac6-garageskips.machines.txt`.
 
+use garageskips_core::config::Config;
 use garageskips_core::esd::{Contents, Machine};
 use garageskips_core::memory::Memory;
 use garageskips_core::scripts::Script;
@@ -54,7 +55,9 @@ fn parse(line: &str) -> Option<(Machine, Recorded)> {
 fn check(script: Script, machine: &Machine, recorded: &mut Recorded) -> Result<Vec<(String, usize)>, String> {
     let findings = |recorded: &Recorded| {
         let contents = Contents::read(recorded, machine).ok_or("cannot be read")?;
-        let all = script.findings(&machine.name, &contents).into_iter();
+        let all = script
+            .findings(&machine.name, &contents, &Config::default())
+            .into_iter();
         all.map(|(what, found)| Ok((what, found?)))
             .collect::<Result<Vec<_>, String>>()
     };
